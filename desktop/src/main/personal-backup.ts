@@ -8,10 +8,12 @@ import type {
   Snapshot,
   TextAttachment
 } from '../preload/personal'
+import { closeSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { validCard } from '../shared/avatar'
-import { mergeLegacyQuestions, type LegacyQuestion } from '../shared/questions'
+import { mergeLegacyQuestions, questionImages, type LegacyQuestion } from '../shared/questions'
 import { normalizeName } from './knowledge-search'
 import { backupHabits } from './habits'
+import type { PersonalStore } from './personal-store'
 
 export type BackupData = Pick<Snapshot, 'workspaces' | 'projects' | 'concepts' | 'relations' | 'questions'>
 
@@ -22,6 +24,48 @@ export interface Backup {
   snapshot: BackupData
   images: Record<string, string>
   habits: Habit[]
+}
+
+/** Writes a v4 backup with images streamed one at a time; output equals JSON.stringify of the whole backup. */
+export function writeBackupFile(path: string, store: PersonalStore): void {
+  const questions = store.list<Question>('question').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const head = JSON.stringify({
+    version: 4,
+    owner: store.active,
+    snapshot: {
+      workspaces: store.list('workspace'),
+      projects: store.list('project'),
+      concepts: store.list('concept'),
+      relations: store.list('relation'),
+      questions
+    }
+  })
+  const tmp = `${path}.tmp`
+  const fd = openSync(tmp, 'w')
+  let done = false
+  try {
+    // writeFileSync on an fd loops until every byte is written; a bare writeSync may stop short.
+    writeFileSync(fd, `${head.slice(0, -1)},"images":{`)
+    let first = true
+    for (const id of new Set(questions.flatMap(questionImages))) {
+      writeFileSync(fd, `${first ? '' : ','}${JSON.stringify(id)}:${JSON.stringify(store.image(id))}`)
+      first = false
+    }
+    // Superseded habits too, so `replaces` chains survive a restore.
+    writeFileSync(fd, `},"habits":${JSON.stringify(store.list<Habit>('habit'))}}`)
+    closeSync(fd)
+    renameSync(tmp, path)
+    done = true
+  } finally {
+    if (!done) {
+      try {
+        closeSync(fd)
+      } catch {
+        /* Already closed before a failed rename. */
+      }
+      rmSync(tmp, { force: true })
+    }
+  }
 }
 const STATUSES = ['saved', 'running', 'completed', 'failed', 'cancelled']
 const COMPLEXITIES = ['simple', 'complex', 'unknown']
