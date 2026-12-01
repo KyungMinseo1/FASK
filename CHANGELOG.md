@@ -4,6 +4,9 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
+### 🔧 Changed
+- **Lighter on memory and CPU with many images**: desktop windows load captures straight from disk instead of receiving them as large text over IPC, storage usage no longer re-reads every image file on each change, bursts of changes refresh each window at most twice, backups write one image at a time instead of holding them all in memory, and pen captures blend ink only inside the selected region.
+
 ## [1.3.2] - 2026-11-25
 
 ## 🚀 FASK v1.3.2 "Habit Forming" is here!
