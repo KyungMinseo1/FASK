@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { PersonalStore } from '../src/main/personal-store'
-import { validateBackup } from '../src/main/personal-backup'
+import { validateBackup, writeBackupFile } from '../src/main/personal-backup'
 import { searchTerms } from '../src/main/knowledge-search'
 import type { Concept, Project, Question, Relation, Turn } from '../src/preload/personal'
 
@@ -724,5 +724,67 @@ test('store rejects a parent or level that breaks topic > concept > detail', () 
     store.remove('concept', concept)
     assert.equal(store.record<Concept>('concept', leaf).parentId, null)
     assertHierarchy(store.list<Concept>('concept'))
+  })
+})
+
+function withImageQuestion(name: string, run: (store: PersonalStore, dir: string, id: string, project: Project) => void): void {
+  withStore(name, (store, dir) => {
+    const project = store.list<Project>('project')[0]
+    const id = store.saveImage('data:image/png;base64,iVBORw0KGgo=')
+    store.put('question', store.active, sQuestion('q1', project.id, [{ ...sTurn('t1', '이 그림은?'), attachment: id }]))
+    run(store, dir, id, project)
+  })
+}
+
+test('imageQuestions finds referencing questions and storageBytes tracks deletes', () => {
+  withImageQuestion('image-questions', (store, _dir, id) => {
+    assert.deepEqual(store.imageQuestions(id).map((q) => q.id), ['q1'])
+    assert.deepEqual(store.imageQuestions('0'.repeat(64) + '.png'), [])
+    assert.equal(store.snapshot().storageBytes, statSync(store.imagePath(id)).size)
+    store.deleteImage(id)
+    assert.equal(store.snapshot().storageBytes, 0)
+  })
+})
+
+test('scopeOf resolves a question to its project workspace', () => {
+  withImageQuestion('scope-of', (store, _dir, _id, project) => {
+    assert.equal(store.scopeOf('question', 'q1'), project.workspaceId)
+    assert.throws(() => store.scopeOf('question', 'missing'), /항목을 찾을 수 없습니다/)
+  })
+})
+
+test('writeBackupFile streams the same backup JSON.stringify would produce', () => {
+  withImageQuestion('backup-stream', (store, dir, id) => {
+    const path = join(dir, 'b.json')
+    writeBackupFile(path, store)
+    const parsed = JSON.parse(readFileSync(path, 'utf8'))
+    const expected = {
+      version: 4,
+      owner: store.active,
+      snapshot: {
+        workspaces: store.list('workspace'),
+        projects: store.list('project'),
+        concepts: store.list('concept'),
+        relations: store.list('relation'),
+        questions: store.list<Question>('question').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      },
+      images: { [id]: store.image(id) },
+      habits: store.list('habit')
+    }
+    assert.deepEqual(parsed, JSON.parse(JSON.stringify(expected)))
+    assert.deepEqual(Object.keys(parsed), Object.keys(expected))
+    validateBackup(parsed)
+    assert.equal(existsSync(`${path}.tmp`), false)
+  })
+})
+
+test('writeBackupFile removes its temp file when the final rename fails', () => {
+  withImageQuestion('backup-rename-fail', (store, dir) => {
+    // A non-empty directory at the target path makes the rename fail on every platform.
+    const path = join(dir, 'taken')
+    mkdirSync(path)
+    writeFileSync(join(path, 'keep'), '')
+    assert.throws(() => writeBackupFile(path, store))
+    assert.equal(existsSync(`${path}.tmp`), false)
   })
 })

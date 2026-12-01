@@ -14,6 +14,7 @@ import type {
 import type { PersonalStore } from './personal-store'
 import { t } from '../shared/i18n'
 import { captureSetupMessage, selectCaptureDisplay } from '../shared/capture'
+import { compositeInk } from './ink-composite'
 
 class CaptureSetupError extends Error {
   constructor(readonly reason: CaptureSetupReason) {
@@ -543,26 +544,21 @@ export class PersonalCapture {
         const ox = Math.round((cb.x - db.x) * sx),
           oy = Math.round((cb.y - db.y) * sy)
         const inkSize = { width: Math.round(cb.width * sx), height: Math.round(cb.height * sy) }
-        const ink = nativeImage.createFromDataURL(strokes).resize(inkSize)
-        const background = image.toBitmap(),
-          foreground = ink.toBitmap()
-        for (let iy = 0; iy < inkSize.height; iy++) {
-          const by = iy + oy
-          if (by < 0 || by >= size.height) continue
-          for (let ix = 0; ix < inkSize.width; ix++) {
-            const bx = ix + ox
-            if (bx < 0 || bx >= size.width) continue
-            const f = (iy * inkSize.width + ix) * 4,
-              b = (by * size.width + bx) * 4
-            const alpha = foreground[f + 3] / 255
-            if (!alpha) continue
-            for (let channel = 0; channel < 3; channel++)
-              background[b + channel] = Math.round(
-                foreground[f + channel] * alpha + background[b + channel] * (1 - alpha)
-              )
-          }
+        const background = image.crop(crop).toBitmap()
+        const x0 = Math.max(crop.x, ox),
+          y0 = Math.max(crop.y, oy),
+          x1 = Math.min(crop.x + crop.width, ox + inkSize.width),
+          y1 = Math.min(crop.y + crop.height, oy + inkSize.height)
+        // Ink outside the selection is skipped; only the overlapping part is resized ink cropped to it.
+        if (x1 > x0 && y1 > y0) {
+          const ink = nativeImage
+            .createFromDataURL(strokes)
+            .resize(inkSize)
+            .crop({ x: x0 - ox, y: y0 - oy, width: x1 - x0, height: y1 - y0 })
+            .toBitmap()
+          compositeInk(background, crop.width, ink, { x: x0 - crop.x, y: y0 - crop.y, width: x1 - x0, height: y1 - y0 })
         }
-        const selected = nativeImage.createFromBitmap(background, size).crop(crop)
+        const selected = nativeImage.createFromBitmap(background, { width: crop.width, height: crop.height })
         return {
           ok: true,
           value:

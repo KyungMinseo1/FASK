@@ -201,6 +201,7 @@ function localDay(d: Date): string {
 export class PersonalStore {
   readonly db: DatabaseSync
   private readonly index: KnowledgeSearch
+  private readonly fileSizes = new Map<string, number>()
   constructor(readonly root: string) {
     mkdirSync(root, { recursive: true })
     this.db = new DatabaseSync(join(root, 'fask.sqlite'))
@@ -556,7 +557,15 @@ export class PersonalStore {
   /** Workspace id a record belongs to; throws like record() when it does not exist. */
   scopeOf(kind: 'workspace' | 'project' | 'concept' | 'relation' | 'question', id: string): string {
     if (kind === 'workspace') return this.record<Workspace>('workspace', id).id
-    if (kind === 'question') return this.workspaceOf(this.record<Question>('question', id).projectId)
+    if (kind === 'question') {
+      const row = this.db
+        .prepare(
+          "SELECT json_extract(p.data,'$.workspaceId') AS w FROM records q JOIN records p ON p.kind='project' AND p.profile=q.profile AND p.id=json_extract(q.data,'$.projectId') WHERE q.kind='question' AND q.id=? AND q.profile=?"
+        )
+        .get(id, this.active)
+      if (!row) throw new Error('현재 프로필에서 항목을 찾을 수 없습니다.')
+      return String(row.w)
+    }
     return this.record<{ workspaceId: string }>(kind, id).workspaceId
   }
   addUsage(source: 'model' | 'jev', input: number, output: number, cost: number, estimated: boolean): void {
@@ -688,6 +697,15 @@ export class PersonalStore {
         "SELECT 1 FROM records, json_each(records.data, '$.turns') AS t WHERE records.kind='question' AND json_extract(t.value, '$.attachment') = ? LIMIT 1"
       )
       .get(id)
+  }
+  /** Questions of `profile` with a turn attached to image `id`; SQLite scans the JSON, JS parses only matches. */
+  imageQuestions(id: string, profile = this.active): Question[] {
+    return this.db
+      .prepare(
+        "SELECT data FROM records WHERE kind='question' AND profile=? AND EXISTS (SELECT 1 FROM json_each(records.data,'$.turns') AS t WHERE json_extract(t.value,'$.attachment')=?) ORDER BY rowid"
+      )
+      .all(profile, id)
+      .map((r) => JSON.parse(String(r.data)) as Question)
   }
   pref(key: string, value?: string): string {
     if (value !== undefined)
@@ -1095,8 +1113,7 @@ export class PersonalStore {
     const paths = new Set(questions.flatMap(questionImages))
     let storageBytes = 0
     for (const path of paths)
-      for (const file of [this.imagePath(path), this.displayPath(path)])
-        if (existsSync(file)) storageBytes += statSync(file).size
+      for (const file of [this.imagePath(path), this.displayPath(path)]) storageBytes += this.fileSize(file)
     return {
       profile: this.profile(),
       workspaces: this.list('workspace'),
@@ -1133,14 +1150,32 @@ export class PersonalStore {
   displayPath(id: string): string {
     return `${this.imagePath(id)}.webp`
   }
-  displayImage(id: string): string | null {
+  /** File to view: the WebP display copy once generated, else the original; null when the original is gone. */
+  displayFile(id: string): { path: string; type: 'image/webp' | 'image/png' | 'image/jpeg' } | null {
+    const original = this.imagePath(id)
+    if (!existsSync(original)) return null
     const display = this.displayPath(id)
-    if (!existsSync(display) || !existsSync(this.imagePath(id))) return this.image(id)
-    return `data:image/webp;base64,${readFileSync(display).toString('base64')}`
+    if (existsSync(display)) return { path: display, type: 'image/webp' }
+    return { path: original, type: id.endsWith('png') ? 'image/png' : 'image/jpeg' }
+  }
+  displayImage(id: string): string | null {
+    const file = this.displayFile(id)
+    return file ? `data:${file.type};base64,${readFileSync(file.path).toString('base64')}` : null
+  }
+  /** Size of an attachment file; cached once present (files are written once), missing files are re-checked. */
+  private fileSize(file: string): number {
+    const cached = this.fileSizes.get(file)
+    if (cached !== undefined) return cached
+    if (!existsSync(file)) return 0
+    const size = statSync(file).size
+    this.fileSizes.set(file, size)
+    return size
   }
   deleteImage(id: string): void {
-    for (const file of [this.imagePath(id), this.displayPath(id)])
+    for (const file of [this.imagePath(id), this.displayPath(id)]) {
+      this.fileSizes.delete(file)
       if (existsSync(file)) unlinkSync(file)
+    }
   }
   removeAttachment(questionId: string, turnId: string): void {
     const turn = this.record<Question>('question', questionId).turns.find((t) => t.id === turnId)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Snapshot } from '../../../preload/personal'
+import type { KnowledgeApi, Snapshot } from '../../../preload/personal'
 import { useApi } from './api'
 import { i18n, t } from '../../../shared/i18n'
 
@@ -20,16 +20,36 @@ export function useSnapshot(): {
   const [error, setError] = useState('')
   // A late, older snapshot must not overwrite a newer one.
   const seq = useRef(0)
-  const refresh = useCallback(async () => {
-    const my = ++seq.current
-    try {
-      const next = await api.snapshot()
-      if (my !== seq.current) return
-      setData(next)
-      setError('')
-    } catch (e) {
-      if (my === seq.current) setError(errorText(e))
+  // One fetch in flight per api; changes during it queue a single rerun, so a burst costs two fetches.
+  const pending = useRef<{ api: KnowledgeApi; again: boolean; promise: Promise<void> } | null>(null)
+  const refresh = useCallback((): Promise<void> => {
+    const current = pending.current
+    if (current?.api === api) {
+      current.again = true
+      return current.promise
     }
+    const run = { api, again: false, promise: Promise.resolve() }
+    run.promise = (async () => {
+      try {
+        do {
+          run.again = false
+          const my = ++seq.current
+          try {
+            const next = await api.snapshot()
+            if (my === seq.current) {
+              setData(next)
+              setError('')
+            }
+          } catch (e) {
+            if (my === seq.current) setError(errorText(e))
+          }
+        } while (run.again)
+      } finally {
+        if (pending.current === run) pending.current = null
+      }
+    })()
+    pending.current = run
+    return run.promise
   }, [api])
   useEffect(() => {
     const my = ++seq.current
