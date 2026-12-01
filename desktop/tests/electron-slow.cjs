@@ -1,5 +1,5 @@
 // Slow-device E2E: a large project under 6x CPU throttling (the DevTools "slow phone" profile).
-const { app, BrowserWindow, ipcMain, nativeImage } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeImage, session } = require('electron')
 const { existsSync, mkdtempSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
@@ -160,7 +160,7 @@ app.whenReady().then(async () => {
     report.seed = { questions: QUESTIONS + 1, images: IMAGES + 3 }
     save('database seeded')
 
-    // Counts renderer image loads; each `attachment` call serves exactly one displayImage().
+    // Counts renderer image loads; each `attachment` call resolves exactly one image URL.
     let displayCalls = 0
     const handle = ipcMain.handle.bind(ipcMain)
     ipcMain.handle = (channel, fn) =>
@@ -268,8 +268,12 @@ app.whenReady().then(async () => {
     await js("document.querySelector('.turn-question-toggle').click()")
     await wait(() => js("!!document.querySelector('.detail-capture img')"), 'expanded image renders', 15000)
     assert.equal(displayCalls, 1)
-    assert.ok(
-      await js("document.querySelector('.detail-capture img').src.startsWith('data:image/webp')"),
+    const src = await js("document.querySelector('.detail-capture img').src")
+    assert.ok(src.startsWith('fask-image://local/'), `capture must load over fask-image (${src.slice(0, 40)})`)
+    await wait(() => js("document.querySelector('.detail-capture img').naturalWidth > 0"), 'protocol image decodes')
+    assert.equal(
+      (await session.defaultSession.fetch(src)).headers.get('content-type'),
+      'image/webp',
       'display copy must be WebP'
     )
     await js("document.querySelector('.turn-question-toggle').click()")
