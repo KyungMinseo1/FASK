@@ -1,6 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, safeStorage, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, safeStorage, type WebContents } from 'electron'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { hostname, networkInterfaces } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -29,7 +30,7 @@ import { isTailscaleTarget, pairRelayKey, TAILSCALE_ADDRESS_ERROR, type PairPayl
 import { PersonalStore } from './personal-store'
 import { DisplayImages } from './image-display'
 import { PersonalCapture } from './personal-capture'
-import { validateBackup } from './personal-backup'
+import { validateBackup, writeBackupFile } from './personal-backup'
 import { KnowledgeExtractor, organizeModel, recallMemory, type RecallParams, type RecallResult } from './knowledge-extract'
 import { jevRecall } from './jev-recall'
 import {
@@ -96,6 +97,9 @@ import type {
 } from '../preload/personal'
 import { noFiles, sameFiles } from '../shared/composer-files'
 
+/** Desktop windows load local attachments from fask-image://local/<id>; must be registered before app ready. */
+const IMAGE_SCHEME = 'fask-image'
+protocol.registerSchemesAsPrivileged([{ scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } }])
 // Build-time default relay (release builds set MAIN_VITE_FASK_RELAY_URL); Settings can override it.
 const DEFAULT_RELAY_URL = normalizeRelayUrl(import.meta.env.MAIN_VITE_FASK_RELAY_URL ?? '') ?? ''
 /** Text attachments within the ask limits: at most 5, names ≤255, ≤50,000 chars each, ≤100,000 total. */
@@ -263,12 +267,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       }
       if (name === 'attachment') {
         const id = args[0]
-        if (
-          typeof id !== 'string' ||
-          !store
-            .list<Question>('question')
-            .some((q) => questionImages(q).includes(id) && shared.has(store.workspaceOf(q.projectId)))
-        )
+        if (typeof id !== 'string' || !store.imageQuestions(id).some((q) => shared.has(store.workspaceOf(q.projectId))))
           throw new Error(NOT_ALLOWED)
         return store.displayImage(id)
       }
@@ -346,6 +345,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     localHas,
     (name, args, ctx) => {
       if (name === 'ask') return ask(args[0] as AskInput, { kind: 'local', mobile: ctx.mobile })
+      if (name === 'attachment' && !ctx.mobile) return attachmentUrl(args[0])
       const handler = handlers.get(name)
       if (!handler) throw new Error(UNSUPPORTED)
       return handler(...args)
@@ -480,6 +480,18 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
   const lock = new ProfileLock(store, safeStorage)
   const key = (): string => lock.readSecret('key')
   const jevKey = (): string => lock.readSecret('jev-key')
+  protocol.handle(IMAGE_SCHEME, async (request) => {
+    try {
+      const url = new URL(request.url)
+      const id = decodeURIComponent(url.pathname.slice(1))
+      if (url.host !== 'local' || lock.locked || !store.imageQuestions(id).length) return new Response(null, { status: 404 })
+      const file = store.displayFile(id)
+      if (!file) return new Response(null, { status: 404 })
+      return new Response(await readFile(file.path), { headers: { 'content-type': file.type } })
+    } catch {
+      return new Response(null, { status: 404 })
+    }
+  })
   const requireLocalWindow = (event: Electron.IpcMainInvokeEvent): BrowserWindow => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (
@@ -1036,9 +1048,13 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       throw new Error('요청 형식이 잘못되었습니다.')
     return extractor.tidyApply(store.active, workspaceId, proposalId, accepted, dismissed)
   })
+  /** Local desktop windows get a protocol URL; bytes never cross IPC as base64. */
+  const attachmentUrl = (id: unknown): string | null => {
+    if (typeof id !== 'string' || !store.imageQuestions(id).length) throw new Error('이미지 접근 권한이 없습니다.')
+    return store.displayFile(id) ? `${IMAGE_SCHEME}://local/${id}` : null
+  }
   handle('attachment', (id: string) => {
-    if (!store.list<Question>('question').some((q) => questionImages(q).includes(id)))
-      throw new Error('이미지 접근 권한이 없습니다.')
+    if (!store.imageQuestions(id).length) throw new Error('이미지 접근 권한이 없습니다.')
     return store.displayImage(id)
   })
   handle('clear-attachment', (questionId: string, turnId: string) => {
@@ -1662,22 +1678,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       filters: [{ name: 'FASK backup', extensions: ['json'] }]
     })
     if (result.canceled || !result.filePath) return false
-    const { workspaces, projects, concepts, relations, questions } = store.snapshot()
-    const images = Object.fromEntries(
-      [...new Set(questions.flatMap(questionImages))].map((id) => [id, store.image(id)])
-    )
-    writeFileSync(
-      result.filePath,
-      JSON.stringify({
-        version: 4,
-        owner: store.active,
-        snapshot: { workspaces, projects, concepts, relations, questions },
-        images,
-        // Superseded habits too, so `replaces` chains survive a restore.
-        habits: store.list<Habit>('habit')
-      }),
-      'utf8'
-    )
+    writeBackupFile(result.filePath, store)
     return true
   })
   handle('restore', async () => {
@@ -2371,6 +2372,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       pairStop()
       hubRelay.stop()
       void hub.stop()
+      protocol.unhandle(IMAGE_SCHEME)
       store.close()
     }
   }
