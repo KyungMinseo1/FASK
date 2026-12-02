@@ -4,7 +4,9 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
-## 🚀 FASK v{{version}} "Light Load" is here!
+## [1.3.3] - 2026-12-02
+
+## 🚀 FASK v1.3.3 "Light Load" is here!
 
 Projects full of screenshots now feel lighter: FASK uses noticeably less memory and CPU when you have many images, and backups no longer spike memory.
 
