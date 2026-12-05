@@ -713,7 +713,7 @@ app.whenReady().then(async () => {
       true
     )
     const initialPanel = await overlayJs(
-      "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();const h=document.querySelector('.panel-resize-handle').getBoundingClientRect();return {width:r.width,height:r.height,west:document.querySelector('.panel-resize-handle').classList.contains('sw')||document.querySelector('.panel-resize-handle').classList.contains('nw'),north:document.querySelector('.panel-resize-handle').classList.contains('nw')||document.querySelector('.panel-resize-handle').classList.contains('ne'),x:Math.round(h.x+h.width/2),y:Math.round(h.y+h.height/2)}})()"
+      "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();const h=document.querySelector('.overlay-panel > .panel-edge.se').getBoundingClientRect();return {width:r.width,height:r.height,x:Math.round(h.x+h.width/2),y:Math.round(h.y+h.height/2)}})()"
     )
     cursor = { x: bounds.x + initialPanel.x, y: bounds.y + initialPanel.y }
     await pause(80)
@@ -726,14 +726,14 @@ app.whenReady().then(async () => {
     })
     overlay.webContents.sendInputEvent({
       type: 'mouseMove',
-      x: initialPanel.x + (initialPanel.west ? -40 : 40),
-      y: initialPanel.y + (initialPanel.north ? -70 : 70),
+      x: initialPanel.x + 40,
+      y: initialPanel.y + 70,
       button: 'left'
     })
     overlay.webContents.sendInputEvent({
       type: 'mouseUp',
-      x: initialPanel.x + (initialPanel.west ? -40 : 40),
-      y: initialPanel.y + (initialPanel.north ? -70 : 70),
+      x: initialPanel.x + 40,
+      y: initialPanel.y + 70,
       button: 'left',
       clickCount: 1
     })
@@ -742,7 +742,7 @@ app.whenReady().then(async () => {
         overlayJs(
           `document.querySelector('.overlay-panel').getBoundingClientRect().height>${initialPanel.height + 30}`
         ),
-      'question panel resizes with a visible drag handle'
+      'question panel resizes from its edge'
     )
     const resized = await overlayJs(
       "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();return {width:r.width,height:r.height}})()"
@@ -818,11 +818,13 @@ app.whenReady().then(async () => {
       })
       await pause(100)
     }
-    for (const [right, bottom, expected] of [
-      [false, false, 'se'],
-      [true, false, 'sw'],
-      [true, true, 'nw'],
-      [false, true, 'ne']
+    const panelRect =
+      "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
+    for (const [right, bottom] of [
+      [false, false],
+      [true, false],
+      [true, true],
+      [false, true]
     ]) {
       const r = await overlayJs(
         "(()=>{const r=document.querySelector('.overlay-toolbar').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
@@ -832,40 +834,22 @@ app.whenReady().then(async () => {
         Math.round((right ? display.bounds.width - r.width - 8 : 8) - r.x),
         Math.round((bottom ? display.bounds.height - r.height - 8 : 8) - r.y)
       )
-      assert.equal(
-        await overlayJs(
-          `document.querySelector('.panel-resize-handle').classList.contains('${expected}')`
-        ),
-        true
-      )
-      const before = await overlayJs(
-        "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
-      )
-      await nativeDrag(
-        '.panel-resize-handle',
-        expected.includes('w') ? 10 : -10,
-        expected.includes('n') ? 10 : -10
-      )
-      const after = await overlayJs(
-        "(()=>{const r=document.querySelector('.overlay-panel').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()"
-      )
-      assert.ok(Math.abs(after.width - (before.width - 10)) < 2)
-      assert.ok(Math.abs(after.height - (before.height - 10)) < 2)
-      assert.ok(
-        Math.abs(
-          (expected.includes('w') ? after.x + after.width : after.x) -
-            (expected.includes('w') ? before.x + before.width : before.x)
-        ) < 2
-      )
-      assert.ok(
-        Math.abs(
-          (expected.includes('n') ? after.y + after.height : after.y) -
-            (expected.includes('n') ? before.y + before.height : before.y)
-        ) < 2
-      )
+      const before = await overlayJs(panelRect)
+      await nativeDrag('.overlay-panel > .panel-edge.nw', 10, 10)
+      const shrunk = await overlayJs(panelRect)
+      assert.ok(Math.abs(shrunk.width - (before.width - 10)) < 2)
+      assert.ok(Math.abs(shrunk.height - (before.height - 10)) < 2)
+      assert.ok(Math.abs(shrunk.x + shrunk.width - (before.x + before.width)) < 2)
+      assert.ok(Math.abs(shrunk.y + shrunk.height - (before.y + before.height)) < 2)
+      await nativeDrag('.overlay-panel > .panel-edge.se', -10, -10)
+      const after = await overlayJs(panelRect)
+      assert.ok(Math.abs(after.width - (shrunk.width - 10)) < 2)
+      assert.ok(Math.abs(after.height - (shrunk.height - 10)) < 2)
+      assert.ok(Math.abs(after.x - shrunk.x) < 2)
+      assert.ok(Math.abs(after.y - shrunk.y) < 2)
     }
     report.checks.push(
-      'native toolbar drag supports all four quadrants; resize holds opposite corner fixed'
+      'native toolbar drag supports all four quadrants; panel resizes from opposite corners in each'
     )
     await nativeDrag('.overlay-panel > header', -80, 20)
     await overlayJs(`document.querySelector('[aria-label="화면 캡처 포함"]').click()`)
