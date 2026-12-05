@@ -119,7 +119,6 @@ const PATHS = {
       <path d="M5 14v5h14v-5" />
     </>
   ),
-  resize: <path d="M20 10L10 20M20 15l-5 5" />,
   maximize: <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />,
   restore: <path d="M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5" />,
   refine: (
