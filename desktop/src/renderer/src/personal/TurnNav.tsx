@@ -54,12 +54,7 @@ export default function TurnNav({
   const [open, setOpen] = useState(false)
   const pinned = hover || open
   useEffect(() => {
-    // The scroller differs per host (desktop aside, mobile pane, overlay panel); take
-    // whichever scrolling ancestor actually moved.
-    const onScroll = (e: Event): void => {
-      const el = e.target
-      if (!(el instanceof HTMLElement) || !anchor.current || !el.contains(anchor.current)) return
-      scroller.current = el
+    const place = (el: HTMLElement): void => {
       const r = el.getBoundingClientRect()
       setCorner({
         right: Math.max(0, innerWidth - r.right) + 12,
@@ -67,10 +62,32 @@ export default function TurnNav({
       })
       const visibleTop = Math.max(0, r.top)
       // A pinned note action bar owns the scroller's top edge; the controls float just below it.
-      const bar = anchor.current.closest('.question-detail')?.querySelector('.detail-action-row.sticky')
+      const bar = anchor.current?.closest('.question-detail')?.querySelector('.detail-action-row.sticky')
       const controlsTop = (bar ? Math.max(visibleTop, bar.getBoundingClientRect().bottom) : visibleTop) + 12
       controlsTopRef.current = controlsTop
       setTop({ right: Math.max(0, innerWidth - r.right) + 12, top: controlsTop })
+    }
+    // Resizing a floating panel moves the scroller's corner without scrolling it; follow it so the
+    // controls never sit over the panel's resize edge. Placed next frame, outside the observer loop.
+    // Only floating-panel scrollers are watched; other hosts keep repositioning on scroll.
+    let frame = 0
+    const resized = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        if (scroller.current) place(scroller.current)
+      })
+    })
+    // The scroller differs per host (desktop aside, mobile pane, overlay panel); take
+    // whichever scrolling ancestor actually moved.
+    const onScroll = (e: Event): void => {
+      const el = e.target
+      if (!(el instanceof HTMLElement) || !anchor.current || !el.contains(anchor.current)) return
+      if (scroller.current !== el) {
+        resized.disconnect()
+        if (el.closest('.overlay-panel')) resized.observe(el)
+        scroller.current = el
+      }
+      place(el)
       setScrolledPast(el.scrollTop > HEADER_PX)
       setFarFromBottom(el.scrollHeight - el.scrollTop - el.clientHeight > el.clientHeight)
       setVisible(true)
@@ -80,6 +97,8 @@ export default function TurnNav({
     document.addEventListener('scroll', onScroll, true)
     return () => {
       document.removeEventListener('scroll', onScroll, true)
+      resized.disconnect()
+      cancelAnimationFrame(frame)
       clearTimeout(timer.current)
     }
   }, [])

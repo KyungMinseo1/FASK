@@ -48,6 +48,7 @@ import {
 import type { MindNode } from '../src/renderer/src/lib/trees'
 import { t } from '../src/shared/i18n'
 import { egoLayout, pillBorder } from '../src/renderer/src/personal/egoGraph'
+import { resizeRect } from '../src/renderer/src/personal/panelResize'
 import './knowledge.test'
 import './knowledge-store.test'
 import './mindmap-layout.test'
@@ -2499,4 +2500,17 @@ test('ego graph: label chips never overlap pills or each other, at any panel wid
       if (width >= 380) assert.ok(p.x - p.width / 2 >= 0 && p.x + p.width / 2 <= layout.width, `${width}: ${p.id} inside`)
     }
   }
+})
+
+test('panel resize keeps the opposite edge fixed and clamps', () => {
+  const view = { width: 1000, height: 800 }
+  const min = { width: 320, height: 260 }
+  const start = { x: 100, y: 100, width: 400, height: 400 }
+  assert.deepEqual(resizeRect(start, 'w', -50, 0, min, view), { x: 50, y: 100, width: 450, height: 400 })
+  // Min clamp: the right and bottom edges stay at 500.
+  assert.deepEqual(resizeRect(start, 'nw', 200, 300, min, view), { x: 180, y: 240, width: 320, height: 260 })
+  // Viewport clamp: the moved edges stop 8px inside the view.
+  assert.deepEqual(resizeRect(start, 'se', 5000, 5000, min, view), { x: 100, y: 100, width: 892, height: 692 })
+  assert.deepEqual(resizeRect(start, 'w', -5000, 0, min, view), { x: 8, y: 100, width: 492, height: 400 })
+  assert.deepEqual(resizeRect(start, 'n', 99, 0, min, view), start)
 })

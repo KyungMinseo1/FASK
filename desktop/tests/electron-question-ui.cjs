@@ -643,10 +643,10 @@ app.whenReady().then(async () => {
     assertSticky(await ov(STICKY('.overlay-ref-panel .overlay-panel-content')), 'reference panel')
     await shot('overlay-reference', overlay)
 
-    // The reference resizes from its corner, within the screen and above a minimum size.
-    const resizeRef = async (dx, dy) => {
+    // The reference resizes from its edges, within the screen and above a minimum size.
+    const resizeRef = async (dx, dy, dir = 'se') => {
       const handle = center(
-        await ov("rect('.overlay-ref-panel:last-of-type .panel-resize-handle')")
+        await ov(`rect('.overlay-ref-panel:last-of-type > .panel-edge.${dir}')`)
       )
       overlay.webContents.sendInputEvent({ type: 'mouseMove', x: handle.x, y: handle.y })
       overlay.webContents.sendInputEvent({
@@ -661,7 +661,8 @@ app.whenReady().then(async () => {
           type: 'mouseMove',
           x: Math.round(handle.x + dx * f),
           y: Math.round(handle.y + dy * f),
-          button: 'left'
+          button: 'left',
+          modifiers: ['leftButtonDown']
         })
       overlay.webContents.sendInputEvent({
         type: 'mouseUp',
@@ -683,6 +684,13 @@ app.whenReady().then(async () => {
       near(grown.left, startRef.left) && near(grown.top, startRef.top),
       'resizing moved the panel'
     )
+    const narrowed = await resizeRef(60, 0, 'w')
+    assert.ok(
+      near(narrowed.width, grown.width - 60, 2) &&
+        near(narrowed.right, grown.right, 2) &&
+        near(narrowed.left, grown.left + 60, 2),
+      `west edge drag resized ${grown.left}–${grown.right} to ${narrowed.left}–${narrowed.right}`
+    )
     const screenSize = await ov('({w:innerWidth,h:innerHeight})')
     const capped = await resizeRef(5000, 5000)
     assert.ok(
@@ -698,7 +706,7 @@ app.whenReady().then(async () => {
       await ov(STICKY('.overlay-ref-panel .overlay-panel-content')),
       'reference panel at its minimum size'
     )
-    pass('a reference resizes from its corner, capped by the screen and a 320×260 minimum')
+    pass('a reference resizes from its edges, capped by the screen and a 320×260 minimum')
     const sized = await resizeRef(140, 260)
     await wait(
       () =>

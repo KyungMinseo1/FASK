@@ -7,6 +7,7 @@ import Composer from './Composer'
 import { whenDraftsSaved } from './composer-draft'
 import QuestionDetail from './QuestionDetail'
 import ReferencePanel, { REF_H, REF_W } from './ReferencePanel'
+import PanelResizeEdges from './PanelResizeEdges'
 import Settings from './Settings'
 import TurnNav from './TurnNav'
 import ProjectPicker from './ProjectPicker'
@@ -277,7 +278,6 @@ export default function Overlay(): React.JSX.Element {
   }
   const west = toolbar.x + 32 >= innerWidth / 2
   const north = edge === 'bottom'
-  const corner = `${north ? 'n' : 's'}${west ? 'w' : 'e'}`
   useEffect(() => {
     localStorage.setItem(`${geometryKey}:panel`, JSON.stringify(position))
   }, [geometryKey, position])
@@ -307,16 +307,6 @@ export default function Overlay(): React.JSX.Element {
     x: Math.max(8, Math.min(position.x, innerWidth - panelSize.width - 8)),
     y: Math.max(8, Math.min(position.y, innerHeight - panelSize.height - 8))
   }
-  const resizing = useRef<{
-    x: number
-    y: number
-    width: number
-    height: number
-    left: number
-    top: number
-    west: boolean
-    north: boolean
-  } | null>(null)
   const moving = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   useEffect(() => {
     localStorage.setItem(panelSizeKey, JSON.stringify(panelSize))
@@ -339,7 +329,6 @@ export default function Overlay(): React.JSX.Element {
       setMode('idle')
       drawing.current = null
       setPanelInteraction(false)
-      resizing.current = null
       moving.current = null
       toolbarMoving.current = null
       setPeek(false)
@@ -947,64 +936,14 @@ export default function Overlay(): React.JSX.Element {
             {(notice || error) && <p className="notice error">{notice || error}</p>}
           </div>
           {!maximized && (
-          <footer className="overlay-panel-footer">
-            <small>{t('모서리를 드래그해 크기 조절')}</small>
-            <button
-              type="button"
-              className={`panel-resize-handle ${corner}`}
-              aria-label={t('질문 창 크기 조절')}
-              title={t('드래그해서 질문 창 크기 조절')}
-              onPointerDown={(e) => {
-                e.preventDefault()
-                e.currentTarget.setPointerCapture(e.pointerId)
-                const rect = e.currentTarget.closest('.overlay-panel')!.getBoundingClientRect()
-                resizing.current = {
-                  x: e.clientX,
-                  y: e.clientY,
-                  width: rect.width,
-                  height: rect.height,
-                  left: rect.left,
-                  top: rect.top,
-                  west,
-                  north
-                }
-                setPanelInteraction(true)
+            <PanelResizeEdges
+              min={{ width: 320, height: 260 }}
+              onResize={(rect) => {
+                setPanelSize({ width: rect.width, height: rect.height })
+                setPosition({ x: rect.x, y: rect.y })
               }}
-              onPointerMove={(e) => {
-                const start = resizing.current
-                if (!start) return
-                const width = Math.max(
-                  Math.min(320, innerWidth - 16),
-                  Math.min(
-                    start.west ? start.left + start.width - 8 : innerWidth - start.left - 8,
-                    start.width + (e.clientX - start.x) * (start.west ? -1 : 1)
-                  )
-                )
-                const height = Math.max(
-                  Math.min(260, innerHeight - 16),
-                  Math.min(
-                    start.north ? start.top + start.height - 8 : innerHeight - start.top - 8,
-                    start.height + (e.clientY - start.y) * (start.north ? -1 : 1)
-                  )
-                )
-                setPanelSize({ width, height })
-                setPosition({
-                  x: start.west ? start.left + start.width - width : start.left,
-                  y: start.north ? start.top + start.height - height : start.top
-                })
-              }}
-              onPointerUp={() => {
-                resizing.current = null
-                setPanelInteraction(false)
-              }}
-              onPointerCancel={() => {
-                resizing.current = null
-                setPanelInteraction(false)
-              }}
-            >
-              <Icon name="resize" size={14} />
-            </button>
-          </footer>
+              onInteraction={setPanelInteraction}
+            />
           )}
         </section>
       )}
@@ -1023,9 +962,13 @@ export default function Overlay(): React.JSX.Element {
                 height={r.h}
                 run={run}
                 onMove={(x, y) => setRefs((list) => list.map((e) => (e.id === r.id ? { ...e, x, y } : e)))}
-                onResize={(w, h) => {
-                  setRefs((list) => list.map((e) => (e.id === r.id ? { ...e, w, h } : e)))
-                  setRefSize({ w, h })
+                onResize={(rect) => {
+                  setRefs((list) =>
+                    list.map((e) =>
+                      e.id === r.id ? { ...e, x: rect.x, y: rect.y, w: rect.width, h: rect.height } : e
+                    )
+                  )
+                  setRefSize({ w: rect.width, h: rect.height })
                 }}
                 onInteraction={setPanelInteraction}
                 onFront={() => refToFront(r.id)}
