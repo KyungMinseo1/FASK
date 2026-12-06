@@ -4,7 +4,9 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
-## 🚀 FASK v{{version}} "Any Edge" is here!
+## [1.3.4] - 2026-12-06
+
+## 🚀 FASK v1.3.4 "Any Edge" is here!
 
 Floating panels on the overlay now resize the way windows do: grab any edge or corner, and the turn controls follow along.
 
