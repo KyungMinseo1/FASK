@@ -4,6 +4,14 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
+## 🚀 FASK v{{version}} "Any Edge" is here!
+
+Floating panels on the overlay now resize the way windows do: grab any edge or corner, and the turn controls follow along.
+
+### 🐛 Fixed
+- **Resize panels from any edge**: the question panel and the reference panel can be resized from all four edges and corners instead of only the bottom-right corner. The opposite edge stays in place, and panels keep their minimum size and stay inside the screen.
+- **Turn controls follow the panel**: the previous/next turn controls reposition as you resize a question panel, so they no longer sit over or past the panel edge.
+
 ## [1.3.3] - 2026-12-02
 
 ## 🚀 FASK v1.3.3 "Light Load" is here!
