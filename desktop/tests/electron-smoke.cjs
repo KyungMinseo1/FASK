@@ -876,7 +876,7 @@ app.whenReady().then(async () => {
     )
     assert.equal(
       await resumedJs(`document.querySelector('[aria-label="화면 캡처 포함"]').checked`),
-      true
+      false
     )
     assert.equal(
       await resumedJs(
@@ -885,7 +885,7 @@ app.whenReady().then(async () => {
       rememberedGeometry
     )
     report.checks.push(
-      'dashboard round trip restores panel position, size, toolbar position and capture selection'
+      'dashboard round trip restores panel position, size and toolbar position; capture starts off without ink'
     )
     await resumedJs(
       "[...document.querySelectorAll('.overlay-toolbar button')].find(b=>b.textContent.includes('캡처 영역')).click()"
@@ -926,6 +926,10 @@ app.whenReady().then(async () => {
     assert.equal(await resumedJs(`document.querySelector('canvas').toDataURL()`), inkBefore)
     assert.equal(await resumedJs(`document.querySelector('.composer textarea').value`), '실패한 질문은 펜을 유지')
     report.checks.push('failed API request preserves ink and question draft')
+    await resumedJs(`[...document.querySelectorAll('.overlay-toolbar button')].find(b=>b.textContent.includes('모두 지우기')).click()`)
+    await wait(() => resumedJs(`!document.querySelector('[aria-label="화면 캡처 포함"]').checked`), 'clearing all ink turns capture off')
+    assert.equal(await resumedJs(`(()=>{const c=document.querySelector('canvas');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()`), false)
+    report.checks.push('clearing all ink turns screen capture off')
     resumed.focus()
     await pause(100)
     const backgroundWindow = new BrowserWindow({ width: 400, height: 300 })

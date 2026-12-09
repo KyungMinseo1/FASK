@@ -23,14 +23,14 @@ app.whenReady().then(async () => {
     assert.equal(snapshot.questions.length, 1)
     assert.deepEqual(snapshot.recentQuestions, {})
     assert.equal(await js("!!document.querySelector('.recent-question,.live-answer')"), false)
-    assert.equal(await js(`document.querySelector('[aria-label="화면 캡처 포함"]').checked`), true)
+    assert.equal(await js(`document.querySelector('[aria-label="화면 캡처 포함"]').checked`), false)
     await new Promise((resolve) => setTimeout(resolve, 150))
     const geometry = await js(
       "JSON.stringify([...document.querySelectorAll('.overlay-toolbar,.overlay-panel')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}))"
     )
     assert.equal(geometry, report.restart.geometry)
     report.checks.push(
-      'full app restart clears recent conversation while keeping records, capture choice and both positions'
+      'full app restart clears recent conversation and starts with capture off while keeping records and both positions'
     )
     report.restart.success = true
     writeFileSync(reportPath, JSON.stringify(report, null, 2))
