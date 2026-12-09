@@ -86,12 +86,15 @@ const complete = async (hub: ReturnType<typeof fakeHub>, turnId: string, answer:
 afterEach(cleanup)
 
 describe('Composer submission', () => {
-  it('keeps capture selected after recovery clears ink without marking the new capture annotated', async () => {
+  it('turns capture off when recovery clears ink; a re-checked capture is not marked annotated', async () => {
     const hub = fakeHub()
     const onCapture = vi.fn(async () => 'data:image/png;base64,recovered-region')
     const view = mount(hub, { onCapture, hasInk: true })
     view.update({ hasInk: false })
-    expect((screen.getByLabelText('화면 캡처 포함') as HTMLInputElement).checked).toBe(true)
+    const toggle = screen.getByLabelText('화면 캡처 포함') as HTMLInputElement
+    expect(toggle.checked).toBe(false)
+    fireEvent.click(toggle)
+    expect(toggle.checked).toBe(true)
     await send()
     expect(onCapture).toHaveBeenCalledTimes(1)
     expect(hub.asks[0].image).toBe('data:image/png;base64,recovered-region')
