@@ -4,6 +4,13 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
+## 🚀 FASK v{{version}} "Ink First" is here!
+
+Screenshots are sent only when you mean to: the screen capture option now follows your pen marks instead of staying on.
+
+### 🐛 Fixed
+- **Include screen capture follows your pen marks**: the option is on when the question panel opens only if there are pen marks on screen, turns on when you draw, and turns off when the marks go away (**Clear all**, the clear after an answer, or a monitor change). You can still toggle it by hand, but the choice is no longer remembered across panel opens or app restarts, so follow-up text questions no longer capture the screen unexpectedly. This applies to the mobile screen-question overlay too.
+
 ## [1.3.4] - 2026-12-06
 
 ## 🚀 FASK v1.3.4 "Any Edge" is here!

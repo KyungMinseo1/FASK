@@ -146,11 +146,8 @@ export default function Composer({
     setLiveState(next)
   }
   const [running, setRunning] = useState(recentTurn?.status === 'running')
-  const captureKey = `fask:capture:${profileId}`
   // An attached image wins over the screen capture, as in attach().
-  const [includeCapture, setIncludeCapture] = useState(
-    () => !mountFiles?.image && (hasInk || localStorage.getItem(captureKey) === 'true')
-  )
+  const [includeCapture, setIncludeCapture] = useState(() => !mountFiles?.image && hasInk)
   const [capturing, setCapturing] = useState(false)
   const [documents, setDocuments] = useState<TextAttachment[]>(mountFiles?.documents ?? [])
   // Latest values this Composer shows or has just asked React to show. Written before each state update
@@ -269,11 +266,12 @@ export default function Composer({
   const finished = useRef('')
   const syncing = useRef(false),
     syncAgain = useRef(false)
-  // New ink enables capture unless an attached image wins; clearing ink must not change the choice.
+  // Capture follows ink: new ink enables it unless an attached image wins; ink going away disables it.
   const [inkSeen, setInkSeen] = useState(hasInk)
   if (inkSeen !== hasInk) {
     setInkSeen(hasInk)
-    if (hasInk && !image) setIncludeCapture(true)
+    if (!hasInk) setIncludeCapture(false)
+    else if (!image) setIncludeCapture(true)
   }
   // A sent ask stays frozen (same requestId, same image bytes, same fields) until the hub's
   // acceptance is known, so a lost reply is replayed instead of creating a second turn.
@@ -798,7 +796,6 @@ export default function Composer({
               disabled={locked}
               onChange={(e) => {
                 setIncludeCapture(e.target.checked)
-                localStorage.setItem(captureKey, String(e.target.checked))
                 if (e.target.checked && current.current.image)
                   putFiles({ image: '', documents: current.current.documents })
               }}
