@@ -23,7 +23,8 @@
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
-    "test:ui": "npm run build && node tests/ui.cjs"
+    "test:ui": "npm run build && node tests/ui.cjs",
+    "eval:viz": "node tests/viz-eval.cjs"
   },
   "dependencies": {
     "@cloudflare/opaque-ts": "^0.7.5",

@@ -38,6 +38,7 @@ import {
 } from '../src/renderer/src/personal/viz/geometry'
 import { layoutDiagram } from '../src/renderer/src/personal/viz/layout'
 import { reconcile, stamp, type LocalVizState } from '../src/renderer/src/personal/viz/state'
+import { inspectViz, observables, runCheck } from '../src/renderer/src/personal/viz/inspect'
 
 const names = (...n: string[]): Set<string> => new Set(n)
 const parse = (spec: object): VizSpec => {
@@ -443,4 +444,90 @@ test('viz state and change validation rejects malformed saves', () => {
     { reset: 'r1' }
   ])
     assert.equal(validVizChange(bad), false, JSON.stringify(bad))
+})
+
+test('inspectViz finds dead, empty and broken settings, and keeps the trace bounded', () => {
+  const live = inspectViz(parse({ v: 1, title: 't', controls: [slider('a', 0, 10, 2)], views: [text()] }), 12000)
+  assert.ok(live.renderable && live.responsive)
+  const traceText = JSON.stringify(live.trace)
+  assert.ok(traceText.includes('값 0') && traceText.includes('값 30'), traceText)
+
+  const unused = inspectViz(
+    parse({ v: 1, title: 't', controls: [slider('a'), slider('b')], views: [text()] }),
+    12000
+  )
+  assert.deepEqual([unused.deadControls, unused.internalOnly], [['b'], []])
+  const internal = inspectViz(
+    parse({ v: 1, title: 't', controls: [slider('a'), slider('b')], derived: { u: 'b*2' }, views: [text()] }),
+    12000
+  )
+  assert.deepEqual([internal.deadControls, internal.internalOnly], [['b'], ['b']])
+
+  const plot = (extra: object) => ({ type: 'plot', x: [-5, 5], y: [-5, 5], ...extra })
+  assert.equal(inspectViz(parse({ v: 1, title: 't', views: [plot({ functions: [{ expr: '1/0' }] })] }), 12000).renderable, false)
+  assert.equal(inspectViz(parse({ v: 1, title: 't', views: [plot({ points: [{ x: '100', y: '0' }] })] }), 12000).renderable, false)
+
+  const combo = inspectViz(
+    parse({
+      v: 1,
+      title: 't',
+      controls: [slider('a', 0, 10, 0, 5), slider('b', 0, 10, 5, 5)],
+      views: [{ type: 'plot', x: [-1, 11], y: [-20, 20], points: [{ x: 'a', y: '10/(a-b+(a==0||b==5?100:0))' }] }]
+    }),
+    12000
+  )
+  assert.equal(combo.emptySettings, 1)
+  assert.equal(combo.renderable, true)
+
+  const big = parse({
+    v: 1,
+    title: 't',
+    controls: ['a', 'b', 'c2', 'd', 'f', 'g', 'h', 'j'].map((id) => slider(id)),
+    views: [
+      { type: 'plot', x: [-5, 5], y: [-50, 50], functions: [{ expr: 'a*x+b' }, { expr: 'c2*x^2' }, { expr: 'd*x' }, { expr: 'f' }] },
+      { type: 'bars', items: ['a', 'b', 'c2', 'd', 'f', 'g', 'h', 'j'].map((id) => ({ label: id, value: id })) },
+      { type: 'table', columns: ['k', 'v'], rows: ['g', 'h', 'j'].map((id) => ({ cells: [id, `@{${id}}`] })) },
+      text('@{a+b+c2+d+f+g+h+j}')
+    ]
+  })
+  for (const limit of [12000, 6000]) assert.ok(JSON.stringify(inspectViz(big, limit).trace).length <= limit, String(limit))
+})
+
+test('observables and programmatic checks read what the learner sees', () => {
+  const pendulum = parse({
+    v: 1,
+    title: 't',
+    controls: [{ id: 'len', type: 'slider', label: '길이 L', unit: 'm', min: 0.5, max: 2, step: 0.5, value: 1 }],
+    views: [
+      { type: 'text', text: '주기: @{2*pi*sqrt(len/9.81)}' },
+      { type: 'bars', items: [{ label: '용량', value: 'len*2' }] }
+    ]
+  })
+  const seen = observables(pendulum, computeEnv(pendulum, defaultValues(pendulum)))
+  assert.ok(Math.abs(seen.find((o) => o.label === '주기')!.value - 2.006) < 0.01, JSON.stringify(seen))
+  assert.ok(seen.some((o) => o.label === '용량'))
+  const monotone = { kind: 'monotone', control: '길이|L\\b', output: '주기', direction: 'up' } as const
+  assert.equal(runCheck(pendulum, monotone), 'pass')
+  assert.equal(runCheck(pendulum, { ...monotone, direction: 'down' }), 'fail')
+  assert.equal(runCheck(pendulum, { ...monotone, control: '질량' }), 'unmapped')
+  assert.equal(
+    runCheck(pendulum, { kind: 'value', control: '길이|L\\b', at: 1, output: '주기', expect: 2.006, tol: 0.05 }),
+    'pass'
+  )
+
+  const sorting = (last: number[]) =>
+    parse({
+      v: 1,
+      title: 't',
+      controls: [{ id: 's', type: 'steps', label: '단계', count: 3 }],
+      views: [{ type: 'cells', frames: [[3, 1, 2], [1, 3, 2], last], frame: 's' }]
+    })
+  assert.equal(runCheck(sorting([1, 2, 3]), { kind: 'final-sorted' }), 'pass')
+  assert.equal(runCheck(sorting([2, 1, 3]), { kind: 'final-sorted' }), 'fail')
+
+  const handshake = (labels: string[]) =>
+    parse({ v: 1, title: 't', controls: [{ id: 's', type: 'steps', label: '단계', count: 3, labels }], views: [text('@{s}')] })
+  const order = { kind: 'order', terms: ['^SYN$|SYN(?![-/ ]?ACK)', 'SYN[-/ ]?ACK', '^ACK|[^N-]ACK'] } as const
+  assert.equal(runCheck(handshake(['SYN', 'SYN-ACK', 'ACK']), { ...order, terms: [...order.terms] }), 'pass')
+  assert.equal(runCheck(handshake(['SYN', 'ACK', 'SYN-ACK']), { ...order, terms: [...order.terms] }), 'fail')
 })

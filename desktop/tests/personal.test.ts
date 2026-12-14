@@ -59,6 +59,7 @@ import './jev.test'
 import './profile.test'
 import './compute.test'
 import './viz.test'
+import './viz-eval-data.test'
 import {
   answerJustCompleted,
   applyDelta,

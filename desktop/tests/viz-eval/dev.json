@@ -1,0 +1,867 @@
+[
+  {
+    "id": "dev-math-01",
+    "domain": "math",
+    "expect": "must",
+    "question": "이차함수 y=ax²+bx+c에서 a, b, c를 바꾸면 그래프 모양이 어떻게 달라져?",
+    "rubric": {
+      "elements": [
+        "a·b·c 계수를 조절하는 수단",
+        "포물선 그래프"
+      ],
+      "relations": [
+        "a>0이면 아래로 볼록(위로 열림), a<0이면 위로 볼록",
+        "꼭짓점의 x좌표 = −b/(2a)",
+        "c는 y절편"
+      ],
+      "facts": [
+        "a=1, b=−2, c=0이면 꼭짓점 (1, −1)",
+        "|a|가 클수록 폭이 좁아짐"
+      ],
+      "interactions": [
+        "a의 부호를 바꾸면 열리는 방향이 반대로 바뀜",
+        "c를 바꾸면 그래프가 위아래로 평행이동",
+        "b를 바꾸면 꼭짓점이 좌우·상하로 함께 이동"
+      ]
+    }
+  },
+  {
+    "id": "dev-math-02",
+    "domain": "math",
+    "expect": "must",
+    "question": "행렬곱 AB에서 A의 원소 하나를 바꾸면 결과 행렬은 어디가 어떻게 바뀌어?",
+    "rubric": {
+      "elements": [
+        "행렬 A, B, 곱 AB",
+        "A의 원소를 고르거나 값을 바꾸는 수단"
+      ],
+      "relations": [
+        "(AB)ᵢⱼ = Σₖ Aᵢₖ·Bₖⱼ",
+        "Aᵢₖ는 결과의 i행 원소에만 영향을 줌"
+      ],
+      "facts": [
+        "A의 (i,k) 원소가 Δ만큼 바뀌면 (AB)ᵢⱼ는 Δ·Bₖⱼ만큼 바뀜",
+        "Bₖⱼ가 0인 열의 결과는 바뀌지 않음"
+      ],
+      "interactions": [
+        "A의 원소를 바꾸면 결과 행렬의 같은 행만 변함",
+        "변화량이 B의 k행 값에 비례"
+      ]
+    }
+  },
+  {
+    "id": "dev-math-03",
+    "domain": "math",
+    "expect": "helpful",
+    "question": "미분계수가 기하학적으로 무슨 의미인지 그림으로 이해하고 싶어.",
+    "rubric": {
+      "elements": [
+        "곡선 y=f(x)",
+        "접점 위치를 조절하는 수단",
+        "접선 또는 할선"
+      ],
+      "relations": [
+        "미분계수 f'(a)는 x=a에서 접선의 기울기",
+        "할선 기울기 (f(a+h)−f(a))/h에서 h→0인 극한"
+      ],
+      "facts": [
+        "f(x)=x²이면 x=1에서 미분계수 2, x=0에서 0"
+      ],
+      "interactions": [
+        "h를 0에 가깝게 줄이면 할선이 접선에 가까워짐",
+        "접점을 옮기면 기울기가 그 점의 f'(x)로 바뀜"
+      ]
+    }
+  },
+  {
+    "id": "dev-math-04",
+    "domain": "math",
+    "expect": "helpful",
+    "question": "정규분포에서 평균과 표준편차를 바꾸면 그래프가 어떻게 변해?",
+    "rubric": {
+      "elements": [
+        "평균·표준편차 조절 수단",
+        "정규분포 밀도 곡선"
+      ],
+      "relations": [
+        "평균은 곡선의 중심 위치, 표준편차는 퍼진 정도",
+        "곡선 아래 전체 넓이는 항상 1"
+      ],
+      "facts": [
+        "평균±1σ 안에 약 68%, ±2σ 안에 약 95%, ±3σ 안에 약 99.7%",
+        "최고점 높이 = 1/(σ√(2π)), σ=1이면 약 0.399"
+      ],
+      "interactions": [
+        "평균을 바꾸면 모양 그대로 좌우 이동",
+        "표준편차를 키우면 낮고 넓어지고, 줄이면 높고 좁아짐"
+      ]
+    }
+  },
+  {
+    "id": "dev-phys-01",
+    "domain": "physics",
+    "expect": "must",
+    "question": "단진자의 길이나 중력가속도를 바꾸면 주기가 어떻게 달라져?",
+    "rubric": {
+      "elements": [
+        "진자 길이 조절 수단",
+        "주기를 보여 주는 값 또는 그래프"
+      ],
+      "relations": [
+        "작은 진폭 근사에서 T = 2π√(L/g)",
+        "주기는 질량과 (작은) 진폭에 무관"
+      ],
+      "facts": [
+        "L=1 m, g=9.81 m/s²이면 T≈2.006 s",
+        "길이를 4배로 하면 주기는 2배"
+      ],
+      "interactions": [
+        "길이를 늘리면 주기가 √L에 비례해 증가",
+        "g를 키우면 주기가 감소(달의 g≈1.62 m/s²에서 1 m 진자는 약 4.94 s)"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "길이|L\\b",
+        "output": "주기|T\\b",
+        "direction": "up"
+      },
+      {
+        "kind": "value",
+        "control": "길이|L\\b",
+        "at": 1,
+        "output": "주기|T\\b",
+        "expect": 2.006,
+        "tol": 0.05
+      }
+    ]
+  },
+  {
+    "id": "dev-phys-02",
+    "domain": "physics",
+    "expect": "must",
+    "question": "두 파동이 겹치면 어떻게 보강되고 상쇄되는지 보여 줘.",
+    "rubric": {
+      "elements": [
+        "두 파동과 합성파",
+        "위상차(또는 위치 차) 조절 수단"
+      ],
+      "relations": [
+        "중첩 원리: 합성 변위 = 각 파동 변위의 합"
+      ],
+      "facts": [
+        "진폭 A가 같은 두 파동이 위상차 0이면 합성 진폭 2A, 위상차 π(반파장)이면 0",
+        "같은 진동수에서 합성 진폭 = 2A·|cos(Δφ/2)|"
+      ],
+      "interactions": [
+        "위상차를 0에서 π로 늘리면 합성 진폭이 2A에서 0으로 줄어듦",
+        "위상차 2π에서 다시 보강"
+      ]
+    }
+  },
+  {
+    "id": "dev-phys-03",
+    "domain": "physics",
+    "expect": "helpful",
+    "question": "포물선 운동에서 발사각에 따라 사거리가 어떻게 바뀌어?",
+    "rubric": {
+      "elements": [
+        "발사각 조절 수단",
+        "궤적 또는 사거리 값"
+      ],
+      "relations": [
+        "공기 저항 없고 발사·착지 높이가 같으면 R = v²·sin(2θ)/g"
+      ],
+      "facts": [
+        "45°에서 사거리 최대, v=20 m/s, g=9.8 m/s²이면 약 40.8 m",
+        "30°와 60°처럼 합이 90°인 두 각은 사거리가 같음"
+      ],
+      "interactions": [
+        "각을 0°에서 45°로 올리면 사거리 증가, 45° 이후 감소",
+        "각이 클수록 최고 높이는 계속 증가"
+      ]
+    }
+  },
+  {
+    "id": "dev-phys-04",
+    "domain": "physics",
+    "expect": "helpful",
+    "question": "저항을 직렬로 연결할 때와 병렬로 연결할 때 전류가 어떻게 달라?",
+    "rubric": {
+      "elements": [
+        "저항 값·연결 방식 조절 수단",
+        "합성 저항과 전류 값"
+      ],
+      "relations": [
+        "옴의 법칙 V = IR",
+        "직렬 합성 R = R₁+R₂, 병렬 1/R = 1/R₁ + 1/R₂"
+      ],
+      "facts": [
+        "100 Ω 두 개 직렬은 200 Ω, 병렬은 50 Ω",
+        "10 V 전원에서 직렬 전류 0.05 A, 병렬 전체 전류 0.2 A"
+      ],
+      "interactions": [
+        "직렬에서 저항을 늘리면 전류 감소",
+        "병렬 가지를 추가하면 합성 저항이 줄고 전체 전류 증가"
+      ]
+    }
+  },
+  {
+    "id": "dev-algo-01",
+    "domain": "algorithms",
+    "expect": "must",
+    "question": "버블 정렬이 배열을 어떤 순서로 바꿔 가며 정렬하는지 단계별로 보고 싶어.",
+    "rubric": {
+      "elements": [
+        "배열 칸",
+        "비교·교환 단계를 진행하는 수단"
+      ],
+      "relations": [
+        "인접한 두 원소를 비교해 순서가 틀리면 교환",
+        "한 회차가 끝날 때마다 남은 것 중 가장 큰 값이 맨 뒤로 확정"
+      ],
+      "facts": [
+        "n개 원소면 최악 n(n−1)/2번 비교, 시간 복잡도 O(n²)",
+        "이미 정렬된 배열은 교환 없는 회차로 조기 종료 가능"
+      ],
+      "interactions": [
+        "단계를 진행하면 비교 중인 두 칸이 강조되고 교환 결과가 반영",
+        "마지막 단계에서 배열이 오름차순"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "final-sorted"
+      }
+    ]
+  },
+  {
+    "id": "dev-algo-02",
+    "domain": "algorithms",
+    "expect": "must",
+    "question": "BFS와 DFS는 같은 그래프에서 방문 순서가 어떻게 달라?",
+    "rubric": {
+      "elements": [
+        "그래프 노드와 간선",
+        "BFS/DFS 선택과 단계 진행 수단"
+      ],
+      "relations": [
+        "BFS는 큐로 시작점에서 가까운 층부터 방문",
+        "DFS는 스택(또는 재귀)으로 한 경로를 끝까지 간 뒤 되돌아옴"
+      ],
+      "facts": [
+        "A–B, A–C, B–D, C–E 트리에서 이웃을 알파벳 순으로 보면 BFS: A B C D E, DFS: A B D C E"
+      ],
+      "interactions": [
+        "알고리즘을 바꾸면 같은 그래프의 방문 순서가 달라짐",
+        "단계를 진행하면 방문한 노드가 하나씩 강조"
+      ]
+    }
+  },
+  {
+    "id": "dev-algo-03",
+    "domain": "algorithms",
+    "expect": "helpful",
+    "question": "이진 탐색이 어떻게 범위를 절반씩 줄여 가는지 보여 줄래?",
+    "rubric": {
+      "elements": [
+        "정렬된 배열",
+        "low·mid·high 위치 표시",
+        "단계 진행 수단"
+      ],
+      "relations": [
+        "정렬된 배열에서만 동작",
+        "mid 값과 목표를 비교해 왼쪽 또는 오른쪽 절반을 버림"
+      ],
+      "facts": [
+        "n=1024이면 최대 11번 비교(⌊log₂n⌋+1)",
+        "시간 복잡도 O(log n)"
+      ],
+      "interactions": [
+        "단계마다 탐색 범위가 약 절반으로 줄어듦"
+      ]
+    }
+  },
+  {
+    "id": "dev-algo-04",
+    "domain": "algorithms",
+    "expect": "helpful",
+    "question": "해시 테이블에서 충돌은 왜 생기고 어떻게 처리해?",
+    "rubric": {
+      "elements": [
+        "버킷 배열",
+        "키와 해시값"
+      ],
+      "relations": [
+        "서로 다른 키가 같은 버킷 번호를 받으면 충돌",
+        "체이닝은 버킷에 목록으로 저장, 개방 주소법은 다른 빈 칸을 탐사"
+      ],
+      "facts": [
+        "부하율 α = 저장 개수 / 버킷 수",
+        "체이닝에서 평균 탐색 비용은 대략 1 + α"
+      ],
+      "interactions": [
+        "키를 추가해 부하율이 오르면 충돌이 늘어남"
+      ]
+    }
+  },
+  {
+    "id": "dev-sys-01",
+    "domain": "systems",
+    "expect": "must",
+    "question": "TCP 3-way handshake가 어떤 순서로 진행돼?",
+    "rubric": {
+      "elements": [
+        "클라이언트와 서버",
+        "세 단계의 패킷"
+      ],
+      "relations": [
+        "클라이언트 SYN → 서버 SYN-ACK → 클라이언트 ACK 순서",
+        "SYN-ACK와 ACK의 확인 번호는 상대 초기 순서 번호 + 1"
+      ],
+      "facts": [
+        "클라이언트는 SYN-ACK를 받고 ACK를 보내면, 서버는 그 ACK를 받으면 ESTABLISHED 상태가 됨"
+      ],
+      "interactions": [
+        "단계를 진행하면 패킷 방향과 양쪽 상태(SYN_SENT, SYN_RECEIVED, ESTABLISHED)가 바뀜"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "order",
+        "terms": [
+          "^SYN$|SYN(?![-/ ]?ACK)",
+          "SYN[-/ ]?ACK",
+          "^ACK|[^N-]ACK"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "dev-sys-02",
+    "domain": "systems",
+    "expect": "must",
+    "question": "SNR이 높아지면 가우시안 채널 용량은 어떻게 변해?",
+    "rubric": {
+      "elements": [
+        "SNR 조절 수단",
+        "채널 용량을 보여 주는 값 또는 축"
+      ],
+      "relations": [
+        "용량 = log2(1+SNR) 비트/초/Hz(복소 채널) 또는 그 절반(실수 채널), SNR은 선형 비율"
+      ],
+      "facts": [
+        "SNR 0 dB(선형 1)에서 복소 채널 1, 실수 채널 0.5",
+        "SNR 20 dB(선형 100)에서 복소 채널 약 6.66, 실수 채널 약 3.33"
+      ],
+      "interactions": [
+        "SNR을 올리면 용량이 단조 증가",
+        "가로축이 선형 SNR이면 증가 폭이 점점 줄고, dB이면 높은 SNR에서 거의 직선(10 dB마다 복소 약 3.32, 실수 약 1.66 증가)"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "SNR",
+        "output": "용량|capacity|C\\b",
+        "direction": "up"
+      }
+    ]
+  },
+  {
+    "id": "dev-sys-03",
+    "domain": "systems",
+    "expect": "helpful",
+    "question": "브라우저에 주소를 치면 DNS 조회는 어떤 과정을 거쳐?",
+    "rubric": {
+      "elements": [
+        "클라이언트, 재귀 리졸버, 루트·TLD·권한 네임서버"
+      ],
+      "relations": [
+        "리졸버가 루트 → TLD → 권한 네임서버 순으로 반복 질의",
+        "결과는 TTL 동안 캐시"
+      ],
+      "facts": [
+        "캐시에 있으면 상위 서버 질의를 생략"
+      ],
+      "interactions": [
+        "캐시 적중 여부를 바꾸면 거치는 단계 수가 달라짐"
+      ]
+    }
+  },
+  {
+    "id": "dev-sys-04",
+    "domain": "systems",
+    "expect": "helpful",
+    "question": "캐시 적중률이 바뀌면 평균 메모리 접근 시간이 얼마나 달라져?",
+    "rubric": {
+      "elements": [
+        "적중률 조절 수단",
+        "평균 접근 시간 값"
+      ],
+      "relations": [
+        "AMAT = 적중 시간 + 실패율 × 실패 페널티"
+      ],
+      "facts": [
+        "적중 시간 1 ns, 실패 페널티 100 ns일 때 적중률 90%면 11 ns, 99%면 2 ns"
+      ],
+      "interactions": [
+        "적중률을 올리면 평균 접근 시간이 선형으로 감소"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "적중|hit",
+        "output": "평균|접근 시간|AMAT",
+        "direction": "down"
+      }
+    ]
+  },
+  {
+    "id": "dev-bio-01",
+    "domain": "biology",
+    "expect": "must",
+    "question": "물의 순환이 어떻게 이루어지는지 설명해 줘.",
+    "rubric": {
+      "elements": [
+        "바다·대기·육지",
+        "증발, 응결, 강수, 유출·침투 과정"
+      ],
+      "relations": [
+        "태양 에너지로 증발, 상승한 수증기가 냉각되어 응결해 구름, 강수 후 지표·지하로 흘러 바다로 돌아옴",
+        "식물의 증산도 수증기 공급원"
+      ],
+      "facts": [
+        "순환 전체에서 물의 총량은 거의 일정"
+      ],
+      "interactions": [
+        "단계를 진행하면 물이 순환 경로를 따라 이동"
+      ]
+    }
+  },
+  {
+    "id": "dev-bio-02",
+    "domain": "biology",
+    "expect": "must",
+    "question": "기질 농도나 효소 농도를 바꾸면 반응 속도가 어떻게 달라져?",
+    "rubric": {
+      "elements": [
+        "기질 농도 조절 수단",
+        "반응 속도 값 또는 그래프"
+      ],
+      "relations": [
+        "미카엘리스-멘텐 식 v = Vmax·[S]/(Km+[S])",
+        "기질이 충분할 때 Vmax는 효소 농도에 비례"
+      ],
+      "facts": [
+        "[S] = Km이면 v = Vmax/2",
+        "[S]가 Km보다 훨씬 크면 v가 Vmax에 가까워짐(포화)"
+      ],
+      "interactions": [
+        "기질 농도를 올리면 속도가 증가하다가 포화",
+        "효소 농도를 2배로 하면 Vmax도 2배"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "농도|기질",
+        "output": "속도|v\\b",
+        "direction": "up"
+      }
+    ]
+  },
+  {
+    "id": "dev-bio-03",
+    "domain": "biology",
+    "expect": "helpful",
+    "question": "체세포 분열은 어떤 단계로 진행돼?",
+    "rubric": {
+      "elements": [
+        "세포와 염색체",
+        "단계 진행 수단"
+      ],
+      "relations": [
+        "간기(DNA 복제) 후 전기 → 중기 → 후기 → 말기, 이어 세포질 분열"
+      ],
+      "facts": [
+        "중기에 염색체가 적도면에 배열, 후기에 염색 분체가 양극으로 분리",
+        "분열 결과 유전적으로 같은 딸세포 2개"
+      ],
+      "interactions": [
+        "단계를 넘기면 염색체 모양과 위치가 바뀜"
+      ]
+    }
+  },
+  {
+    "id": "dev-bio-04",
+    "domain": "biology",
+    "expect": "helpful",
+    "question": "먹이 사슬에서 에너지가 위 단계로 얼마나 전달돼?",
+    "rubric": {
+      "elements": [
+        "생산자·1차·2차·3차 소비자 단계",
+        "각 단계의 에너지 양"
+      ],
+      "relations": [
+        "각 영양 단계로 전달되는 에너지는 대략 10%(나머지는 호흡·열·분해로 손실)"
+      ],
+      "facts": [
+        "생산자 10,000 kcal이면 1차 소비자 약 1,000, 2차 약 100, 3차 약 10 kcal"
+      ],
+      "interactions": [
+        "전달 효율을 바꾸면 상위 단계 에너지가 거듭제곱으로 변함"
+      ]
+    }
+  },
+  {
+    "id": "dev-econ-01",
+    "domain": "economics",
+    "expect": "must",
+    "question": "수요나 공급이 변하면 균형가격과 거래량은 어떻게 바뀌어?",
+    "rubric": {
+      "elements": [
+        "수요곡선과 공급곡선",
+        "수요·공급 이동 조절 수단",
+        "균형점"
+      ],
+      "relations": [
+        "균형은 수요량 = 공급량인 가격"
+      ],
+      "facts": [
+        "수요 증가(곡선 오른쪽 이동) → 균형가격·거래량 모두 증가",
+        "공급 증가 → 균형가격 하락, 거래량 증가"
+      ],
+      "interactions": [
+        "수요를 늘리면 균형가격이 오름",
+        "공급을 늘리면 균형가격이 내려감"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "수요",
+        "output": "가격|균형",
+        "direction": "up"
+      }
+    ]
+  },
+  {
+    "id": "dev-econ-02",
+    "domain": "economics",
+    "expect": "must",
+    "question": "복리와 단리는 시간이 지날수록 얼마나 차이 나?",
+    "rubric": {
+      "elements": [
+        "원금·이율·기간 조절 수단",
+        "복리와 단리 금액"
+      ],
+      "relations": [
+        "단리 A = P(1+rt), 복리 A = P(1+r)^t(연 1회 복리)"
+      ],
+      "facts": [
+        "1,000만 원, 연 5%, 10년이면 단리 1,500만 원, 복리 약 1,628.9만 원"
+      ],
+      "interactions": [
+        "기간을 늘리면 복리 금액이 증가하고 단리와의 차이가 커짐"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "기간|년|t\\b",
+        "output": "복리",
+        "direction": "up"
+      }
+    ]
+  },
+  {
+    "id": "dev-econ-03",
+    "domain": "economics",
+    "expect": "helpful",
+    "question": "기회비용을 예를 들어 쉽게 설명해 줘.",
+    "rubric": {
+      "elements": [
+        "선택지들과 각 선택의 가치"
+      ],
+      "relations": [
+        "기회비용 = 선택하지 않은 대안 중 가장 가치가 큰 것"
+      ],
+      "facts": [
+        "명시적 비용과 암묵적 비용(포기한 소득 등)을 함께 고려"
+      ],
+      "interactions": [
+        "선택을 바꾸면 기회비용이 되는 대안이 바뀜"
+      ]
+    }
+  },
+  {
+    "id": "dev-econ-04",
+    "domain": "economics",
+    "expect": "helpful",
+    "question": "인플레이션이 높아지면 실질 금리는 어떻게 돼?",
+    "rubric": {
+      "elements": [
+        "명목 금리·인플레이션율 조절 수단",
+        "실질 금리 값"
+      ],
+      "relations": [
+        "피셔 방정식 근사: 실질 금리 ≈ 명목 금리 − 인플레이션율, 정확히는 (1+명목)/(1+물가상승률) − 1"
+      ],
+      "facts": [
+        "명목 5%, 인플레이션 2%이면 실질 약 3%(정확히 약 2.94%)",
+        "인플레이션이 명목 금리보다 높으면 실질 금리 음수"
+      ],
+      "interactions": [
+        "명목 금리를 고정하고 인플레이션을 올리면 실질 금리가 감소"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "인플레|물가",
+        "output": "실질",
+        "direction": "down"
+      }
+    ]
+  },
+  {
+    "id": "dev-soc-01",
+    "domain": "society",
+    "expect": "must",
+    "question": "삼권분립에서 입법·행정·사법이 서로 어떻게 견제해?",
+    "rubric": {
+      "elements": [
+        "입법부·행정부·사법부",
+        "서로를 향한 견제 수단"
+      ],
+      "relations": [
+        "입법부는 법률 제정·예산 심의·탄핵 소추, 행정부는 법률안 거부권, 사법부는 위헌 법률 심사·재판"
+      ],
+      "facts": [
+        "한국에서는 위헌법률심판과 탄핵심판을 헌법재판소가 담당"
+      ],
+      "interactions": [
+        "견제 관계를 선택하면 해당 권한과 방향이 강조"
+      ]
+    }
+  },
+  {
+    "id": "dev-soc-02",
+    "domain": "society",
+    "expect": "must",
+    "question": "고령화가 진행되면 노년 부양비가 어떻게 변해?",
+    "rubric": {
+      "elements": [
+        "고령 인구 비율 조절 수단",
+        "부양비 값"
+      ],
+      "relations": [
+        "노년부양비 = 65세 이상 인구 / 15–64세 인구 × 100",
+        "총부양비 = (0–14세 + 65세 이상) / 15–64세 × 100"
+      ],
+      "facts": [
+        "15–64세 70%, 65세 이상 20%이면 노년부양비 약 28.6"
+      ],
+      "interactions": [
+        "65세 이상 비율을 올리면 노년부양비 증가"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "고령|65",
+        "output": "부양비",
+        "direction": "up"
+      }
+    ]
+  },
+  {
+    "id": "dev-soc-03",
+    "domain": "society",
+    "expect": "helpful",
+    "question": "산업혁명은 사회 구조를 어떻게 바꿨어?",
+    "rubric": {
+      "elements": [
+        "산업혁명 전후 비교",
+        "생산 방식·계층·도시"
+      ],
+      "relations": [
+        "공장제 기계 공업으로 생산 방식 전환",
+        "농촌 인구의 도시 이동, 산업 자본가와 임금 노동자 계층 형성"
+      ],
+      "facts": [
+        "18세기 후반 영국에서 시작, 증기기관·면직물 공업 중심"
+      ],
+      "interactions": [
+        "시기를 바꾸면 도시 인구·노동 형태의 변화가 보임"
+      ]
+    }
+  },
+  {
+    "id": "dev-soc-04",
+    "domain": "society",
+    "expect": "helpful",
+    "question": "프랑스 혁명은 어떤 흐름으로 전개됐어?",
+    "rubric": {
+      "elements": [
+        "주요 사건의 시간 순서"
+      ],
+      "relations": [
+        "삼부회 소집 → 국민의회 → 바스티유 습격 → 인권선언 → 공화정 → 공포정치 → 총재정부 → 나폴레옹 집권"
+      ],
+      "facts": [
+        "1789년 바스티유 습격·인권선언, 1792년 공화정 선포, 1793–1794년 공포정치, 1799년 브뤼메르 쿠데타"
+      ],
+      "interactions": [
+        "단계를 진행하면 해당 시기의 사건과 권력 주체가 강조"
+      ]
+    }
+  },
+  {
+    "id": "dev-lang-01",
+    "domain": "language",
+    "expect": "must",
+    "question": "에빙하우스 망각 곡선과 간격 반복이 기억을 어떻게 유지시키는지 보여 줘.",
+    "rubric": {
+      "elements": [
+        "경과 시간 조절 수단",
+        "기억 보존 정도 곡선",
+        "복습 시점"
+      ],
+      "relations": [
+        "복습 없이 기억 보존은 초기에 급격히 줄고 이후 완만하게 감소(지수형 근사 R = e^(−t/S))",
+        "복습할 때마다 기억 안정성 S가 커져 감소가 느려짐"
+      ],
+      "facts": [
+        "에빙하우스 실험의 절약률은 20분 후 약 58%, 1일 후 약 34%, 6일 후 약 25%"
+      ],
+      "interactions": [
+        "시간을 늘리면 보존율이 감소",
+        "복습 간격을 넣으면 곡선이 다시 올라가고 이후 더 완만해짐"
+      ]
+    },
+    "checks": [
+      {
+        "kind": "monotone",
+        "control": "시간|경과|일",
+        "output": "기억|보존|유지",
+        "direction": "down"
+      }
+    ]
+  },
+  {
+    "id": "dev-lang-02",
+    "domain": "language",
+    "expect": "must",
+    "question": "영어 관계대명사절이 문장 안에서 어떻게 명사를 꾸미는지 구조로 보여 줘.",
+    "rubric": {
+      "elements": [
+        "선행사와 관계절",
+        "관계대명사의 역할 선택 수단"
+      ],
+      "relations": [
+        "관계대명사는 관계절 안에서 주어·목적어·소유격 역할을 함",
+        "who는 사람, which는 사물, that은 둘 다(제한적 용법)"
+      ],
+      "facts": [
+        "목적격 관계대명사는 생략 가능: the book (that) I read"
+      ],
+      "interactions": [
+        "역할을 바꾸면 관계절 안의 빈자리가 달라짐"
+      ]
+    }
+  },
+  {
+    "id": "dev-lang-03",
+    "domain": "language",
+    "expect": "helpful",
+    "question": "협력학습에서 학생들이 함께 지식을 만들어 가는 과정을 설명해 줘.",
+    "rubric": {
+      "elements": [
+        "참여자들과 공유 지식",
+        "상호작용 단계"
+      ],
+      "relations": [
+        "개인 아이디어 공유 → 질문·반박 → 협상 → 공동 이해 형성",
+        "사회적 구성주의(비고츠키) 관점"
+      ],
+      "facts": [
+        "지식 구성(knowledge building)은 공동 산출물을 개선하는 과정으로 설명됨"
+      ],
+      "interactions": [
+        "단계를 진행하면 공유 지식이 확장"
+      ]
+    }
+  },
+  {
+    "id": "dev-lang-04",
+    "domain": "language",
+    "expect": "helpful",
+    "question": "한국어 높임법 체계는 어떻게 나뉘어?",
+    "rubric": {
+      "elements": [
+        "주체·객체·상대 높임 구분"
+      ],
+      "relations": [
+        "주체 높임은 선어말 어미 '-시-', 객체 높임은 '드리다·여쭙다·모시다' 같은 어휘, 상대 높임은 종결 어미"
+      ],
+      "facts": [
+        "상대 높임 격식체: 하십시오체·하오체·하게체·해라체, 비격식체: 해요체·해체"
+      ],
+      "interactions": [
+        "높일 대상을 바꾸면 문장의 어미·어휘가 바뀜"
+      ]
+    }
+  },
+  {
+    "id": "dev-none-01",
+    "domain": "none",
+    "expect": "none",
+    "question": "대한민국의 수도는 어디야?"
+  },
+  {
+    "id": "dev-none-02",
+    "domain": "none",
+    "expect": "none",
+    "question": "1기압에서 물의 끓는점은 몇 도야?"
+  },
+  {
+    "id": "dev-none-03",
+    "domain": "none",
+    "expect": "none",
+    "question": "CPU는 무엇의 약자야?"
+  },
+  {
+    "id": "dev-none-04",
+    "domain": "none",
+    "expect": "none",
+    "question": "HTTP는 무엇의 약자야?"
+  },
+  {
+    "id": "dev-none-05",
+    "domain": "none",
+    "expect": "none",
+    "question": "다음 문장을 영어로 번역해 줘: 오늘 회의는 오후 세 시에 시작합니다."
+  },
+  {
+    "id": "dev-none-06",
+    "domain": "none",
+    "expect": "none",
+    "question": "다음 문장을 한국어로 번역해 줘: The library closes at nine on weekends."
+  },
+  {
+    "id": "dev-none-07",
+    "domain": "none",
+    "expect": "none",
+    "question": "이 파이썬 코드의 오타를 고쳐 줘:\n```python\ntotal = 0\nfor n in range(5):\n    totl += n\nprint(total)\n```"
+  },
+  {
+    "id": "dev-none-08",
+    "domain": "none",
+    "expect": "none",
+    "question": "이 자바스크립트 코드의 오타를 고쳐 줘:\n```js\nfunction greet(name) {\n  return 'Hi, ' + name\n}\nconsole.log(gret('Kim'))\n```"
+  }
+]
