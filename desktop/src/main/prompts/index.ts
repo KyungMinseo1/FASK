@@ -19,6 +19,7 @@ import koHabits from './ko/habits.md?raw'
 import koAnswerHabits from './ko/answer-habits.md?raw'
 import koVisualize from './ko/visualize.md?raw'
 import koVisualizeRequired from './ko/visualize-required.md?raw'
+import koVisualizeMore from './ko/visualize-more.md?raw'
 import enAnswer from './en/answer.md?raw'
 import enAnswerMemory from './en/answer-memory.md?raw'
 import enAnnotation from './en/annotation.md?raw'
@@ -37,6 +38,7 @@ import enHabits from './en/habits.md?raw'
 import enAnswerHabits from './en/answer-habits.md?raw'
 import enVisualize from './en/visualize.md?raw'
 import enVisualizeRequired from './en/visualize-required.md?raw'
+import enVisualizeMore from './en/visualize-more.md?raw'
 
 export type PromptLanguage = LocalSettings['promptLanguage']
 
@@ -61,7 +63,8 @@ const ko = {
   habits: clean(koHabits),
   'answer-habits': clean(koAnswerHabits),
   visualize: clean(koVisualize),
-  'visualize-required': clean(koVisualizeRequired)
+  'visualize-required': clean(koVisualizeRequired),
+  'visualize-more': clean(koVisualizeMore)
 }
 export type PromptName = keyof typeof ko
 const en: Record<PromptName, string> = {
@@ -82,7 +85,8 @@ const en: Record<PromptName, string> = {
   habits: clean(enHabits),
   'answer-habits': clean(enAnswerHabits),
   visualize: clean(enVisualize),
-  'visualize-required': clean(enVisualizeRequired)
+  'visualize-required': clean(enVisualizeRequired),
+  'visualize-more': clean(enVisualizeMore)
 }
 export const PROMPTS: Record<PromptLanguage, Record<PromptName, string>> = { ko, en }
 
@@ -101,6 +105,8 @@ export function answerHead(language: PromptLanguage, project: string, visual: Vi
   return (
     prompt(language, 'answer', { project }) +
     (visual !== 'off' ? `\n\n${prompt(language, 'visualize')}` : '') +
-    (visual === 'required' ? `\n\n${prompt(language, 'visualize-required')}` : '')
+    (visual === 'required'
+      ? `\n\n${prompt(language, 'visualize-more')}\n\n${prompt(language, 'visualize-required')}`
+      : '')
   )
 }

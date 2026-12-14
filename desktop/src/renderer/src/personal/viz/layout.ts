@@ -93,6 +93,97 @@ function flowLayout(view: DiagramView): DiagramLayout {
   return { nodes, edges, width: graph.width ?? 0, height: graph.height ?? 0 }
 }
 
+/** Where the ray from a box's center toward `to` leaves the box. */
+function exit(box: Box, to: { x: number; y: number }): { x: number; y: number } {
+  const dx = to.x - box.x
+  const dy = to.y - box.y
+  if (dx === 0 && dy === 0) return { x: box.x, y: box.y }
+  const s = Math.min(
+    dx === 0 ? Infinity : box.w / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : box.h / 2 / Math.abs(dy)
+  )
+  return { x: box.x + dx * s, y: box.y + dy * s }
+}
+
+const MARGIN = 12
+
+/** Declaration order clockwise from 12 o'clock; edges bow away from the center. */
+function cycleLayout(view: DiagramView): DiagramLayout {
+  const widths = view.nodes.map((n) => nodeWidth(n.text))
+  const n = view.nodes.length
+  const radius = Math.max(80, (widths.reduce((s, w) => s + w, 0) + n * 24) / (2 * Math.PI))
+  const maxW = Math.max(...widths)
+  const pad = radius * 0.25 + MARGIN
+  const cx = radius + maxW / 2 + pad
+  const cy = radius + NODE_HEIGHT / 2 + pad
+  const nodes = new Map<string, Box>()
+  view.nodes.forEach((node, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n
+    nodes.set(node.id, { x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a), w: widths[i], h: NODE_HEIGHT })
+  })
+  const edges = view.edges.map((e) => {
+    const a = nodes.get(e.from)!
+    const b = nodes.get(e.to)!
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    const away = Math.hypot(mid.x - cx, mid.y - cy) || 1
+    const ctrl = {
+      x: mid.x + ((mid.x - cx) / away) * radius * 0.25,
+      y: mid.y + ((mid.y - cy) / away) * radius * 0.25
+    }
+    const p0 = exit(a, ctrl)
+    const p2 = exit(b, ctrl)
+    return {
+      d: `M${r2(p0.x)} ${r2(p0.y)}Q${r2(ctrl.x)} ${r2(ctrl.y)} ${r2(p2.x)} ${r2(p2.y)}`,
+      labelAt: { x: 0.25 * p0.x + 0.5 * ctrl.x + 0.25 * p2.x, y: 0.25 * p0.y + 0.5 * ctrl.y + 0.25 * p2.y },
+      back: false
+    }
+  })
+  return { nodes, edges, width: 2 * cx, height: 2 * cy }
+}
+
+const ROW_HEIGHT = 64
+
+/** Nodes centered in `at` cells; edges join the facing sides. */
+function gridLayout(view: DiagramView): DiagramLayout {
+  const cellW = Math.max(...view.nodes.map((n) => nodeWidth(n.text))) + 32
+  const nodes = new Map<string, Box>()
+  let cols = 1
+  let rows = 1
+  for (const n of view.nodes) {
+    const [col, row] = n.at ?? [0, 0]
+    cols = Math.max(cols, col + 1)
+    rows = Math.max(rows, row + 1)
+    nodes.set(n.id, {
+      x: MARGIN + (col + 0.5) * cellW,
+      y: MARGIN + (row + 0.5) * ROW_HEIGHT,
+      w: nodeWidth(n.text),
+      h: NODE_HEIGHT
+    })
+  }
+  const edges = view.edges.map((e) => {
+    const a = nodes.get(e.from)!
+    const b = nodes.get(e.to)!
+    const horizontal = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+    const sx = horizontal ? Math.sign(b.x - a.x) || 1 : 0
+    const sy = horizontal ? 0 : Math.sign(b.y - a.y) || 1
+    const p0 = { x: a.x + (sx * a.w) / 2, y: a.y + (sy * a.h) / 2 }
+    const p3 = { x: b.x - (sx * b.w) / 2, y: b.y - (sy * b.h) / 2 }
+    const k = horizontal ? (p3.x - p0.x) / 2 : (p3.y - p0.y) / 2
+    const c1 = horizontal ? { x: p0.x + k, y: p0.y } : { x: p0.x, y: p0.y + k }
+    const c2 = horizontal ? { x: p3.x - k, y: p3.y } : { x: p3.x, y: p3.y - k }
+    return {
+      d: `M${r2(p0.x)} ${r2(p0.y)}C${r2(c1.x)} ${r2(c1.y)} ${r2(c2.x)} ${r2(c2.y)} ${r2(p3.x)} ${r2(p3.y)}`,
+      labelAt: { x: (p0.x + p3.x) / 2, y: (p0.y + p3.y) / 2 },
+      back: false
+    }
+  })
+  return { nodes, edges, width: cols * cellW + 2 * MARGIN, height: rows * ROW_HEIGHT + 2 * MARGIN }
+}
+
 export function layoutDiagram(view: DiagramView): DiagramLayout {
-  return flowLayout(view)
+  return view.layout === 'cycle'
+    ? cycleLayout(view)
+    : view.layout === 'grid'
+      ? gridLayout(view)
+      : flowLayout(view)
 }

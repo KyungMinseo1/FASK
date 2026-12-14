@@ -24,9 +24,15 @@ import {
   type BarsView,
   type DiagramView,
   type PlotView,
+  type SceneView,
   type VizSpec
 } from '../src/renderer/src/personal/viz/spec'
-import { barsGeometry, drawnCount, plotGeometry } from '../src/renderer/src/personal/viz/geometry'
+import {
+  barsGeometry,
+  drawnCount,
+  expandShapes,
+  plotGeometry
+} from '../src/renderer/src/personal/viz/geometry'
 import { layoutDiagram } from '../src/renderer/src/personal/viz/layout'
 
 const names = (...n: string[]): Set<string> => new Set(n)
@@ -233,7 +239,7 @@ test('every fask-viz example in the prompts parses cleanly', () => {
         checked++
       })
     }
-  assert.ok(checked >= 22, String(checked))
+  assert.equal(checked, 38)
 })
 
 test('geometry breaks asymptotes, spans bars from zero and counts empty views', () => {
@@ -302,4 +308,69 @@ test('fask-viz blocks are found only at fence level and keyed by body', () => {
   assert.notEqual(vizKey(body), vizKey(body.replace('제목', '제몫')))
   assert.match(vizKey(body), VIZ_KEY)
   assert.ok(hasViz(two))
+})
+
+test('scene, heatmap, timer and diagram layouts follow their limits', () => {
+  const heat = (extra: object) =>
+    parse({ v: 1, title: 't', controls: [slider('a')], views: [{ type: 'heatmap', rows: ['A'], cols: ['x'], ...extra }] })
+  assert.equal(heat({ data: [[1]], value: 'r+c' }).views[0].type, 'invalid')
+  assert.equal(heat({ value: 'r+c' }).views[0].type, 'heatmap')
+
+  const scene = parse({
+    v: 1,
+    title: 't',
+    controls: [slider('n', 0, 8, 3), slider('px', 0, 400, 100)],
+    views: [
+      { type: 'scene', w: 400, h: 200, shapes: [{ shape: 'rect', x: '20+k*50', y: 80, w: 40, h: 40, repeat: 'n' }] },
+      { type: 'scene', w: 400, h: 200, shapes: [{ shape: 'circle', x: 'px', y: 50, r: 10, repeat: 'n', drag: true }] }
+    ]
+  })
+  const env = computeEnv(scene, defaultValues(scene))
+  assert.equal(expandShapes(scene.views[0] as SceneView, env).shapes.length, 3)
+  assert.equal(scene.views[1].type, 'invalid')
+
+  assert.match(
+    failure({ v: 1, title: 't', controls: [{ id: 't', type: 'timer', label: 't', max: 0 }], views: [text('x')] }),
+    /controls\[0\]\.max/
+  )
+
+  const big = parse({
+    v: 1,
+    title: 't',
+    controls: [slider('a')],
+    views: [
+      {
+        type: 'heatmap',
+        rows: Array.from({ length: 16 }, (_, i) => `r${i}`),
+        cols: Array.from({ length: 16 }, (_, i) => `c${i}`),
+        value: Array(50).fill('r*a').join('+')
+      }
+    ]
+  })
+  assert.ok(big.cost >= 50_944, String(big.cost))
+
+  const diagram = (layout: string, nodes: object[]) =>
+    parse({ v: 1, title: 't', views: [{ type: 'diagram', layout, nodes, edges: [] }] }).views[0]
+  const cycle = layoutDiagram(
+    diagram('cycle', ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id }))) as DiagramView
+  )
+  const boxes = [...cycle.nodes.values()]
+  const cx = boxes.reduce((s, b) => s + b.x, 0) / boxes.length
+  const cy = boxes.reduce((s, b) => s + b.y, 0) / boxes.length
+  const radii = boxes.map((b) => Math.hypot(b.x - cx, b.y - cy))
+  for (const r of radii) assert.ok(Math.abs(r - radii[0]) < 1e-6, String(radii))
+  const grid = layoutDiagram(
+    diagram('grid', [
+      { id: 'a', label: 'A', at: [0, 0] },
+      { id: 'b', label: 'B', at: [1, 0] }
+    ]) as DiagramView
+  )
+  assert.ok(grid.nodes.get('b')!.x > grid.nodes.get('a')!.x)
+  assert.equal(
+    diagram('grid', [
+      { id: 'a', label: 'A', at: [0, 0] },
+      { id: 'b', label: 'B', at: [0, 0] }
+    ]).type,
+    'invalid'
+  )
 })

@@ -556,5 +556,9 @@
   "이전": "Previous",
   "재생": "Play",
   "멈춤": "Pause",
-  "해볼 것": "Try this"
+  "해볼 것": "Try this",
+  "건너뛰고 보기": "Skip and show",
+  "정답": "Correct",
+  "오답": "Not quite",
+  "일부만 표시": "Showing only part"
 }

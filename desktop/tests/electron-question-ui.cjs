@@ -245,6 +245,57 @@ app.whenReady().then(async () => {
         )
       })
     ])
+    const TIMER = { id: 't', type: 'timer', label: '시간', max: 2 }
+    put('qt', project.id, 4, '시각화 질문 T', [
+      turn('tt', '시각화 T', {
+        answer: vizAnswer(
+          vizBlock({
+            v: 1,
+            title: '움직이는 원',
+            controls: [VIZ_SLIDER, TIMER],
+            views: [
+              { type: 'scene', w: 300, h: 100, shapes: [{ shape: 'circle', x: '50+t*20', y: 50, r: 10, fill: true }] },
+              { type: 'text', text: '$x^2$ 값 @{a}' },
+              { type: 'text', text: '집합 {1, 2}' }
+            ]
+          })
+        )
+      })
+    ])
+    put('qp', project.id, 4, '시각화 질문 P', [
+      turn('tp', '시각화 P', {
+        answer: vizAnswer(
+          vizBlock({
+            v: 1,
+            title: '예측',
+            controls: [VIZ_SLIDER],
+            views: [{ type: 'text', text: '값 @{a*3}' }],
+            predict: { question: '무엇이 커질까요?', options: ['첫째', '둘째'], answer: 1, explain: '둘째가 커집니다' }
+          })
+        )
+      })
+    ])
+    const heavy = Array(50).fill('x*a').join('+')
+    put('qs', project.id, 4, '시각화 질문 S', [
+      turn('ts', '시각화 S', {
+        answer: vizAnswer(
+          vizBlock({
+            v: 1,
+            title: '부하',
+            controls: [VIZ_SLIDER, { ...TIMER, max: 10 }],
+            views: [
+              { type: 'plot', x: [-1, 1], y: [-50, 50], functions: Array.from({ length: 4 }, () => ({ expr: heavy })) },
+              {
+                type: 'scene',
+                w: 400,
+                h: 100,
+                shapes: [{ shape: 'circle', x: 'k*10+t*5', y: 50, r: 4, repeat: '40', fill: true }]
+              }
+            ]
+          })
+        )
+      })
+    ])
     seed.close()
 
     const win = new BrowserWindow({
@@ -439,6 +490,65 @@ app.whenReady().then(async () => {
       'one broken view does not hide the others'
     )
     report.vizHeap = { before: heapBefore, after: await js('performance.memory.usedJSHeapSize') }
+
+    // Timer playback, math in text views, predict, and a heavy block under load.
+    await findCard('시각화 질문 T')
+    await js("document.querySelector('.question-card').click()")
+    await wait(() => js("!!document.querySelector('.question-detail .viz-scene circle')"), 'scene renders')
+    assert.equal(await js("!!document.querySelector('.question-detail .viz-math .katex')"), true)
+    assert.equal(
+      await js("[...document.querySelectorAll('.question-detail .viz-text')].some(p=>p.textContent==='집합 {1, 2}')"),
+      true
+    )
+    const cx = () => js("Number(document.querySelector('.question-detail .viz-scene circle').getAttribute('cx'))")
+    const timerButton = (label) =>
+      js(
+        `[...document.querySelectorAll('.question-detail .viz-timer button')].find(b=>b.textContent===${JSON.stringify(label)}).click()`
+      )
+    assert.equal(await cx(), 50)
+    await timerButton('재생')
+    await pause(500)
+    assert.ok((await cx()) > 50, 'timer moves the circle')
+    await timerButton('멈춤')
+    const stopped = await cx()
+    await pause(300)
+    assert.equal(await cx(), stopped)
+    pass('timer plays and pauses a scene; math renders in text views')
+    await shot('viz-scene')
+
+    await findCard('시각화 질문 P')
+    await js("document.querySelector('.question-card').click()")
+    await wait(() => js("!!document.querySelector('.question-detail .viz-predict')"), 'predict card shows')
+    assert.equal(await js("document.querySelectorAll('.question-detail .viz-view').length"), 0)
+    await js("document.querySelector('.question-detail .viz-predict-options button').click()")
+    await wait(
+      () =>
+        js(
+          "/정답|오답/.test(document.querySelector('.question-detail .viz-predict-result')?.textContent??'')&&document.querySelectorAll('.question-detail .viz-view').length===1"
+        ),
+      'answering the prediction reveals the views'
+    )
+
+    await findCard('시각화 질문 S')
+    await js("document.querySelector('.question-card').click()")
+    await wait(() => js("!!document.querySelector('.question-detail .viz-plot path.viz-line')"), 'stress block renders')
+    const sliderFrames = await js(
+      "(async()=>{const gaps=[];let last=performance.now();for(let i=0;i<60;i++){setValue('.question-detail .viz input[type=range]',String(i%11));await new Promise((r)=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now}gaps.sort((a,b)=>a-b);return {p50:gaps[29],p95:gaps[56]}})()"
+    )
+    await js(
+      "[...document.querySelectorAll('.question-detail .viz-timer button')].find(b=>b.textContent==='재생').click()"
+    )
+    const timerFrames = await js(
+      "(async()=>{const gaps=[];let last=performance.now();const end=last+2000;while(performance.now()<end){await new Promise((r)=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now}gaps.sort((a,b)=>a-b);return {p50:gaps[Math.floor(gaps.length*0.5)],p95:gaps[Math.floor(gaps.length*0.95)],frames:gaps.length}})()"
+    )
+    await js(
+      "[...document.querySelectorAll('.question-detail .viz-timer button')].find(b=>b.textContent==='멈춤').click()"
+    )
+    report.vizStress = { slider: sliderFrames, timer: timerFrames }
+    assert.ok(sliderFrames.p95 < 50, `stress slider p95 ${sliderFrames.p95}ms`)
+    assert.ok(timerFrames.p95 < 50, `stress timer p95 ${timerFrames.p95}ms`)
+    pass('a heavy block stays under the frame budget while dragging and playing')
+
     await js("setValue('.search-field input','')")
     assert.deepEqual(report.consoleErrors, [])
     await openNote('현재 대화 질문 B')

@@ -8,6 +8,7 @@ import { computeEnv, parseViz, type SliderControl, type VizControl, type VizSpec
 import { initialState, type LocalVizState } from './state'
 import { VizView } from './VizViews'
 import { vizErrorText } from './errors'
+import { TemplateText } from './math'
 
 export interface VizTurn {
   questionId: string
@@ -124,6 +125,27 @@ function Control({
         </div>
       )
     }
+    case 'timer':
+      return (
+        <div className="viz-control viz-timer" data-control-type="timer">
+          <span className="viz-control-label">{control.label}</span>
+          <div className="viz-steps-buttons">
+            <button type="button" onClick={() => onPlay(playing ? null : control.id)}>
+              {playing ? t('멈춤') : t('재생')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onPlay(null)
+                onChange(control.id, 0)
+              }}
+            >
+              {t('처음으로')}
+            </button>
+          </div>
+          <span className="viz-steps-count">{t('{{n}}초', { n: formatValue(Number(value)) })}</span>
+        </div>
+      )
     default:
       return null
   }
@@ -170,40 +192,104 @@ const VizWidget = memo(function VizWidget({
     [sliders, setValue]
   )
 
+  // With a predict question, nothing shows (or completes) until it is answered or skipped.
+  const predict = spec.predict
+  const revealed = !predict || state.predicted !== undefined
+
   // A guide task is done once its condition has held; it stays done.
   useEffect(() => {
+    if (!revealed) return
     const current = stateRef.current
     const add = spec.guide.flatMap((g, i) =>
       !current.done.includes(i) && truthy(g.when(env)) ? [i] : []
     )
     if (add.length) update({ ...current, done: [...current.done, ...add].sort((a, b) => a - b) })
-  }, [spec, env, update])
+  }, [spec, env, update, revealed])
 
-  // Steps playback: one step per second, stopping at the end.
+  // Playback: steps advance once per second; a timer follows the clock every frame. Both stop when
+  // the block scrolls out of view.
   const [playing, setPlaying] = useState<string | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!playing) return
     const control = spec.controls.find((c) => c.id === playing)
-    if (control?.type !== 'steps') return
-    const timer = setInterval(() => {
-      const n = Number(stateRef.current.values[playing] ?? 0)
-      if (n >= control.count - 1) {
-        setPlaying(null)
-        return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setPlaying(null)
+    })
+    if (root.current) observer.observe(root.current)
+    let stop = (): void => {}
+    if (control?.type === 'steps') {
+      const timer = setInterval(() => {
+        const n = Number(stateRef.current.values[playing] ?? 0)
+        if (n < control.count - 1) setValue(playing, n + 1)
+        if (n + 1 >= control.count - 1) setPlaying(null)
+      }, 1000)
+      stop = () => clearInterval(timer)
+    } else if (control?.type === 'timer') {
+      const current = Number(stateRef.current.values[playing] ?? 0)
+      const start = !control.loop && current >= control.max ? 0 : current
+      const t0 = performance.now()
+      let frame = 0
+      const tick = (now: number): void => {
+        const t = start + ((now - t0) / 1000) * control.speed
+        if (!control.loop && t >= control.max) {
+          setValue(playing, control.max)
+          setPlaying(null)
+          return
+        }
+        setValue(playing, control.loop ? t % control.max : t)
+        frame = requestAnimationFrame(tick)
       }
-      setValue(playing, n + 1)
-      if (n + 1 >= control.count - 1) setPlaying(null)
-    }, 1000)
-    return () => clearInterval(timer)
+      frame = requestAnimationFrame(tick)
+      stop = () => cancelAnimationFrame(frame)
+    }
+    return () => {
+      stop()
+      observer.disconnect()
+    }
   }, [playing, spec, setValue])
+
+  const choose = useCallback(
+    (option: number): void => update({ ...stateRef.current, predicted: option }),
+    [update]
+  )
 
   const done = state.done.length
   return (
-    <div className="viz" data-viz-key={stateKey}>
+    <div className="viz" data-viz-key={stateKey} ref={root}>
       <div className="viz-head">
         <strong className="viz-title">{spec.title}</strong>
       </div>
-      {spec.controls.some((c) => c.type !== 'hidden') && (
+      {!revealed && predict && (
+        <div className="viz-predict">
+          <p className="viz-predict-question">
+            <TemplateText template={predict.question} env={env} />
+          </p>
+          <div className="viz-predict-options">
+            {predict.options.map((o, i) => (
+              <button key={i} type="button" onClick={() => choose(i)}>
+                <TemplateText template={o} env={env} />
+              </button>
+            ))}
+          </div>
+          <button type="button" className="viz-predict-skip" onClick={() => choose(-1)}>
+            {t('건너뛰고 보기')}
+          </button>
+        </div>
+      )}
+      {predict && state.predicted !== undefined && (
+        <div className="viz-predict-result">
+          {state.predicted >= 0 && (
+            <strong className={state.predicted === predict.answer ? 'right' : 'wrong'}>
+              {state.predicted === predict.answer ? t('정답') : t('오답')}
+            </strong>
+          )}
+          <span>
+            <TemplateText template={predict.explain} env={env} />
+          </span>
+        </div>
+      )}
+      {revealed && spec.controls.some((c) => c.type !== 'hidden') && (
         <div className="viz-controls">
           {spec.controls.map((c) => (
             <Control
@@ -217,12 +303,14 @@ const VizWidget = memo(function VizWidget({
           ))}
         </div>
       )}
-      <div className="viz-views">
-        {spec.views.map((view, i) => (
-          <VizView key={i} view={view} env={env} onDrag={onDrag} />
-        ))}
-      </div>
-      {spec.guide.length > 0 && (
+      {revealed && (
+        <div className="viz-views">
+          {spec.views.map((view, i) => (
+            <VizView key={i} view={view} env={env} onDrag={onDrag} />
+          ))}
+        </div>
+      )}
+      {revealed && spec.guide.length > 0 && (
         <div className="viz-guide-wrap">
           <div className="viz-guide-head">
             <span>{t('해볼 것')}</span>
@@ -237,8 +325,14 @@ const VizWidget = memo(function VizWidget({
                 <li key={i} className={finished ? 'done' : undefined}>
                   <Icon name={finished ? 'boxChecked' : 'box'} size={16} />
                   <div>
-                    <span className="viz-guide-task">{g.task.plain(env)}</span>
-                    {finished && <span className="viz-guide-explain">{g.explain.plain(env)}</span>}
+                    <span className="viz-guide-task">
+                      <TemplateText template={g.task} env={env} />
+                    </span>
+                    {finished && (
+                      <span className="viz-guide-explain">
+                        <TemplateText template={g.explain} env={env} />
+                      </span>
+                    )}
                   </div>
                 </li>
               )

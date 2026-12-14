@@ -3708,6 +3708,78 @@ button.memo-saved:disabled {
 .viz-ask {
   margin-top: 8px;
 }
+.markdown-answer .viz-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viz-timeline li {
+  display: grid;
+  grid-template-columns: minmax(48px, auto) 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+}
+.viz-timeline li.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.viz-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.viz-event-detail {
+  display: block;
+  opacity: 0.8;
+}
+.viz-heat.on {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.viz-svg .viz-heat-label,
+.viz-svg .viz-shape-label {
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink);
+}
+.viz-shape {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.viz-truncated {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.viz-predict {
+  display: grid;
+  gap: 10px;
+}
+.viz .viz-predict-question {
+  margin: 0;
+  font-weight: 600;
+}
+.viz-predict-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.viz-predict-skip {
+  justify-self: start;
+}
+.viz-predict-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--ink-muted);
+}
+.viz-predict-result strong {
+  color: var(--ink);
+}
+.viz-math .katex {
+  font-size: 1.05em;
+}
 @keyframes viz-fade {
   from {
     opacity: 0;

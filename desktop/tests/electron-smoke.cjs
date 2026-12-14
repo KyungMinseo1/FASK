@@ -365,9 +365,11 @@ app.whenReady().then(async () => {
       return lastSystem
     }
     let system = await askSystem('a', { visualize: true })
-    if (!system.includes('fask-viz') || !system.includes('반드시 하나')) throw new Error('required visualization prompt missing')
+    if (!system.includes('fask-viz') || !system.includes('반드시 하나') || !system.includes('"type":"scene"'))
+      throw new Error('required visualization prompt missing')
     system = await askSystem('b', {})
-    if (!system.includes('fask-viz') || system.includes('반드시 하나')) throw new Error('auto visualization prompt mismatch')
+    if (!system.includes('fask-viz') || system.includes('반드시 하나') || system.includes('"type":"scene"'))
+      throw new Error('auto visualization prompt mismatch')
     system = await askSystem('c', { visualize: true, annotated: true, image: penImage })
     if (!(system.indexOf('조절형 시각화') < system.indexOf('펜으로 직접 그린 표시')))
       throw new Error('visualization prompt must precede the pen note')
