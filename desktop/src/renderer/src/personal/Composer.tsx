@@ -582,7 +582,13 @@ export default function Composer({
   }
   const vizQuestion = questionId ?? question.current
   const vizTurn =
-    live.turnId && vizQuestion ? { questionId: vizQuestion, turnId: live.turnId } : undefined
+    live.turnId && vizQuestion
+      ? {
+          questionId: vizQuestion,
+          turnId: live.turnId,
+          vizState: recentQuestion?.turns.find((x) => x.id === live.turnId)?.vizState
+        }
+      : undefined
   /** Replays the exact frozen request to learn whether the hub accepted it. */
   const replay = (): void => {
     if (pending.current && !busy) void submit(pending.current)

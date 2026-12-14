@@ -210,6 +210,7 @@ export function createPreviewClient(boot: Bootstrap): HubClient {
     refine: async (raw) => t('{{text}} (미리보기에서 다듬은 질문)', { text: raw.trim() }),
     attachment: async () => null,
     clearAttachment: async () => {},
+    saveVizState: async (_q, _t, _k, c) => ('state' in c ? c.state : { gen: c.reset.from + 1 }),
     exportArchive: async () => {
       throw new Error(t('데모에서는 내보낼 수 없습니다.'))
     },

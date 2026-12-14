@@ -78,6 +78,8 @@ const fask: PersonalApi = {
   refine: (raw, image) => ipcRenderer.invoke('personal:refine', raw, image),
   attachment: (id) => ipcRenderer.invoke('personal:attachment', id),
   clearAttachment: (id, turnId) => ipcRenderer.invoke('personal:clear-attachment', id, turnId),
+  saveVizState: (questionId, turnId, key, change) =>
+    ipcRenderer.invoke('personal:save-viz-state', questionId, turnId, key, change),
   export: (id, options) => ipcRenderer.invoke('personal:export', id, options),
   backup: () => ipcRenderer.invoke('personal:backup'),
   restore: () => ipcRenderer.invoke('personal:restore'),

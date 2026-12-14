@@ -468,6 +468,47 @@ app.whenReady().then(async () => {
       'steps advance'
     )
     assert.notEqual(await cells(), before)
+
+    // Learning state is saved to the turn: it survives reopening, follows another device's reset,
+    // and 처음부터 resets it everywhere.
+    const openViz = async (title) => {
+      await findCard(title)
+      await js("document.querySelector('.question-card').click()")
+      await wait(
+        () => js(`document.querySelector('.question-detail h2')?.textContent===${JSON.stringify(title)}`),
+        `note opens: ${title}`
+      )
+    }
+    const doneCount = () => js("document.querySelectorAll('.question-detail .viz-guide li.done').length")
+    const stepsCount = () => js("document.querySelector('.question-detail .viz-steps-count')?.textContent")
+    await pause(1000)
+    await openViz('시각화 질문 Z')
+    await openViz('시각화 질문 V')
+    await wait(async () => (await vizText()) === '값 27', 'reopened block restores the slider')
+    assert.equal(await doneCount(), 1)
+    assert.equal(await stepsCount(), '2/3')
+    const vizStateKey = await js("document.querySelector('.question-detail .viz').dataset.vizKey")
+    assert.deepEqual(
+      await js(`window.fask.saveVizState('qv','tv',${JSON.stringify(vizStateKey)},{reset:{from:0}})`),
+      { gen: 1 }
+    )
+    await wait(
+      async () => (await vizText()) === '값 6' && (await doneCount()) === 0,
+      "another device's reset clears the block"
+    )
+    await js("setValue('.question-detail .viz input[type=range]','9')")
+    await pause(1000)
+    await openViz('시각화 질문 Z')
+    await openViz('시각화 질문 V')
+    await wait(async () => (await vizText()) === '값 27', 'progress after a reset is saved again')
+    await js("document.querySelector('.question-detail .viz-reset').click()")
+    await wait(async () => (await vizText()) === '값 6', '처음부터 clears the block')
+    await pause(1000)
+    await openViz('시각화 질문 Z')
+    await openViz('시각화 질문 V')
+    await wait(async () => (await vizText()) === '값 6', '처음부터 is stored')
+    assert.equal(await doneCount(), 0)
+    pass('learning state persists, merges another reset and restarts')
     report.vizFrames = await js(
       "(async()=>{const gaps=[];let last=performance.now();for(let i=0;i<60;i++){setValue('.question-detail .viz input[type=range]',String(i%11));await new Promise((r)=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now}gaps.sort((a,b)=>a-b);return {p50:gaps[29],p95:gaps[56]}})()"
     )

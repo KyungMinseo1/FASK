@@ -12,7 +12,8 @@ import type {
   TidyJob,
   TidyStatus,
   TidyResult,
-  TurnState
+  TurnState,
+  VizState
 } from '@desktop/preload/personal'
 import type { SnapshotCache } from './cache'
 import {
@@ -129,6 +130,7 @@ type OpenedStream = { token: object; release: () => void }
 
 // Only RPCs whose resend yields the same result. `ask` qualifies: the hub replays a known
 // requestId with identical content. create/remove/merge-concept go to the active address only.
+// save-viz-state: states merge monotonically and resets are conditional on the generation, so a resend never undoes newer state.
 const FAILOVER_SAFE: ReadonlySet<string> = new Set([
   'snapshot',
   'attachment',
@@ -138,6 +140,7 @@ const FAILOVER_SAFE: ReadonlySet<string> = new Set([
   'cancel',
   'update-question',
   'rename',
+  'save-viz-state',
   'clear-attachment',
   'edit-concept',
   'edit-concept-info',
@@ -469,6 +472,8 @@ export function createHubClient<P extends HubIdentity>(
     attachment: (id) => rpc('attachment', [id]) as Promise<string | null>,
     clearAttachment: async (questionId, turnId) =>
       void (await rpc('clear-attachment', [questionId, turnId])),
+    saveVizState: (questionId, turnId, key, change) =>
+      rpc('save-viz-state', [questionId, turnId, key, change]) as Promise<VizState>,
     async exportArchive(projectId, options) {
       const data = await rpc('export-archive', [projectId, options])
       if (typeof data !== 'string') throw new Error(t('요청 형식이 잘못되었습니다.'))

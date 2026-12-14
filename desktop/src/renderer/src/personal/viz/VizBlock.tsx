@@ -1,11 +1,22 @@
-// An interactive fask-viz block: parsed once per source, state local to this component.
+// An interactive fask-viz block: parsed once per source; learner state lives here and is saved
+// to the turn (merged on the server, so every device and backup sees the same progress).
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { VizState } from '../../../../preload/personal'
 import { useT } from '../../../../shared/i18n/react'
 import { vizKey } from '../../../../shared/viz-source'
 import { Icon } from '../ToolbarIcons'
+import { useApi } from '../api'
 import { formatValue, truthy, type VizValue } from './expr'
-import { computeEnv, parseViz, type SliderControl, type VizControl, type VizSpec } from './spec'
-import { initialState, type LocalVizState } from './state'
+import { computeEnv, parseViz, type VizControl, type VizSpec } from './spec'
+import {
+  fromStored,
+  initialState,
+  reconcile,
+  snapSlider,
+  stamp,
+  toStored,
+  type LocalVizState
+} from './state'
 import { VizView } from './VizViews'
 import { vizErrorText } from './errors'
 import { TemplateText } from './math'
@@ -13,6 +24,7 @@ import { TemplateText } from './math'
 export interface VizTurn {
   questionId: string
   turnId: string
+  vizState?: Record<string, VizState>
 }
 /** The answer is still streaming: a block that does not parse yet is pending, not broken. */
 export const VizStreaming = createContext(false)
@@ -28,12 +40,8 @@ function remember(key: string, state: LocalVizState): void {
   if (LOCAL.size > LOCAL_MAX) LOCAL.delete(LOCAL.keys().next().value!)
 }
 
-const snap = (c: SliderControl, v: number): number => {
-  const clamped = Math.min(Math.max(v, c.min), c.max)
-  const stepped = c.min + Math.round((clamped - c.min) / c.step) * c.step
-  // Strip binary noise such as 0.30000000000000004.
-  return Math.min(Math.max(Number(stepped.toPrecision(12)), c.min), c.max)
-}
+/** Slider, toggle, choice and steps changes are saved this long after the last one. */
+const SAVE_DELAY_MS = 800
 
 function Control({
   control,
@@ -60,7 +68,7 @@ function Control({
             max={control.max}
             step={control.step}
             value={Number(value)}
-            onChange={(e) => onChange(control.id, snap(control, Number(e.target.value)))}
+            onChange={(e) => onChange(control.id, snapSlider(control, Number(e.target.value)))}
           />
           <output className="viz-control-value">
             {formatValue(value)}
@@ -159,12 +167,23 @@ const VizWidget = memo(function VizWidget({
   stateKey: string
 }): React.JSX.Element {
   const t = useT()
+  const api = useApi()
   const host = useContext(VizHost)
+  const streaming = useContext(VizStreaming)
+  const stored = host?.vizState?.[stateKey]
   const cacheKey = `${host?.turnId ?? 'none'}:${stateKey}`
-  const [state, setState] = useState<LocalVizState>(() => LOCAL.get(cacheKey) ?? initialState(spec))
+  const [state, setState] = useState<LocalVizState>(() => {
+    const cached = LOCAL.get(cacheKey)
+    if (cached) return stored ? reconcile(spec, cached, stored) : cached
+    return stored ? fromStored(spec, stored) : initialState(spec)
+  })
   const stateRef = useRef(state)
   const cacheKeyRef = useRef(cacheKey)
   cacheKeyRef.current = cacheKey
+  const hostRef = useRef(host)
+  hostRef.current = host
+  const streamingRef = useRef(streaming)
+  streamingRef.current = streaming
   const update = useCallback((next: LocalVizState): void => {
     stateRef.current = next
     remember(cacheKeyRef.current, next)
@@ -172,13 +191,130 @@ const VizWidget = memo(function VizWidget({
   }, [])
   const env = useMemo(() => computeEnv(spec, state.values), [spec, state.values])
 
+  // ---- saving: one queue per block; overlapping state saves collapse, resets run in order ----
+  const [saveError, setSaveError] = useState(false)
+  const chain = useRef<Promise<void>>(Promise.resolve())
+  const timer = useRef<number | undefined>(undefined)
+  const queued = useRef(false)
+  // A change made while no save is possible (streaming, no stored turn, reset in flight).
+  const deferred = useRef(false)
+  // Generation a sent reset started from; null when none is in flight. Generation 0 is valid.
+  const pendingReset = useRef<number | null>(null)
+  const cancelTimer = (): void => {
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }
+  const enqueue = (send: () => Promise<VizState>, onStored: (s: VizState) => void): void => {
+    chain.current = chain.current.then(async () => {
+      try {
+        onStored(await send())
+        setSaveError(false)
+      } catch {
+        setSaveError(true)
+      }
+    })
+  }
+  const apply = (s: VizState): void => {
+    const current = stateRef.current
+    const next = reconcile(spec, current, s)
+    if (next.gen > current.gen) cancelTimer()
+    if (next !== current) update(next)
+  }
+  const requestSave = (): void => {
+    if (!hostRef.current || streamingRef.current || pendingReset.current !== null) {
+      deferred.current = true
+      return
+    }
+    if (queued.current) return
+    queued.current = true
+    enqueue(() => {
+      queued.current = false
+      const { questionId, turnId } = hostRef.current!
+      return api.saveVizState(questionId, turnId, stateKey, { state: toStored(spec, stateRef.current) })
+    }, apply)
+  }
+  const saveSoon = (): void => {
+    cancelTimer()
+    timer.current = window.setTimeout(() => {
+      timer.current = undefined
+      requestSave()
+    }, SAVE_DELAY_MS)
+  }
+  const saveNow = (): void => {
+    cancelTimer()
+    requestSave()
+  }
+  const sendReset = (from: number): void => {
+    const target = hostRef.current
+    if (!target) return
+    pendingReset.current = from
+    enqueue(
+      () => api.saveVizState(target.questionId, target.turnId, stateKey, { reset: { from } }),
+      (s) => {
+        pendingReset.current = null
+        // A change made after the reset moves to the new generation.
+        stateRef.current = { ...stateRef.current, gen: s.gen }
+        apply(s)
+        const local = stateRef.current
+        if (
+          deferred.current ||
+          toStored(spec, local).values ||
+          local.done.length ||
+          local.predicted !== undefined
+        ) {
+          deferred.current = false
+          requestSave()
+        }
+      }
+    )
+  }
+  const retry = (): void =>
+    pendingReset.current !== null ? sendReset(pendingReset.current) : requestSave()
+  // Handlers read refs; the latest closures are kept for effects and unmount.
+  const saving = useRef({ saveSoon, saveNow, requestSave, apply })
+  saving.current = { saveSoon, saveNow, requestSave, apply }
+
+  // Changes held back while the answer streamed (or before the turn existed) save once it is stored.
+  useEffect(() => {
+    if (!streaming && host && deferred.current && pendingReset.current === null) {
+      deferred.current = false
+      saving.current.requestSave()
+    }
+  }, [streaming, host?.turnId])
+  // Another device's progress merges in; its reset (a higher generation) replaces this one.
+  const storedJson = JSON.stringify(stored ?? null)
+  useEffect(() => {
+    if (stored && pendingReset.current === null) saving.current.apply(stored)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedJson])
+  // Leaving with a pending debounce saves right away.
+  useEffect(
+    () => () => {
+      if (timer.current === undefined) return
+      cancelTimer()
+      saving.current.requestSave()
+    },
+    []
+  )
+
+  const timers = useMemo(
+    () => new Set(spec.controls.flatMap((c) => (c.type === 'timer' ? [c.id] : []))),
+    [spec]
+  )
   const setValue = useCallback(
     (id: string, value: VizValue): void => {
       const current = stateRef.current
       if (current.values[id] === value) return
-      update({ ...current, values: { ...current.values, [id]: value } })
+      const values = { ...current.values, [id]: value }
+      // Timer time is playback, not progress: it is neither stamped nor saved.
+      if (timers.has(id)) {
+        update({ ...current, values })
+        return
+      }
+      update({ ...current, values, valuesAt: stamp(current) })
+      saving.current.saveSoon()
     },
-    [update]
+    [update, timers]
   )
   const sliders = useMemo(
     () => new Map(spec.controls.flatMap((c) => (c.type === 'slider' ? [[c.id, c] as const] : []))),
@@ -187,7 +323,7 @@ const VizWidget = memo(function VizWidget({
   const onDrag = useCallback(
     (id: string, value: number): void => {
       const c = sliders.get(id)
-      if (c && Number.isFinite(value)) setValue(id, snap(c, value))
+      if (c && Number.isFinite(value)) setValue(id, snapSlider(c, value))
     },
     [sliders, setValue]
   )
@@ -203,7 +339,9 @@ const VizWidget = memo(function VizWidget({
     const add = spec.guide.flatMap((g, i) =>
       !current.done.includes(i) && truthy(g.when(env)) ? [i] : []
     )
-    if (add.length) update({ ...current, done: [...current.done, ...add].sort((a, b) => a - b) })
+    if (!add.length) return
+    update({ ...current, done: [...current.done, ...add].sort((a, b) => a - b) })
+    saving.current.saveNow()
   }, [spec, env, update, revealed])
 
   // Playback: steps advance once per second; a timer follows the clock every frame. Both stop when
@@ -219,25 +357,25 @@ const VizWidget = memo(function VizWidget({
     if (root.current) observer.observe(root.current)
     let stop = (): void => {}
     if (control?.type === 'steps') {
-      const timer = setInterval(() => {
+      const interval = setInterval(() => {
         const n = Number(stateRef.current.values[playing] ?? 0)
         if (n < control.count - 1) setValue(playing, n + 1)
         if (n + 1 >= control.count - 1) setPlaying(null)
       }, 1000)
-      stop = () => clearInterval(timer)
+      stop = () => clearInterval(interval)
     } else if (control?.type === 'timer') {
       const current = Number(stateRef.current.values[playing] ?? 0)
       const start = !control.loop && current >= control.max ? 0 : current
       const t0 = performance.now()
       let frame = 0
       const tick = (now: number): void => {
-        const t = start + ((now - t0) / 1000) * control.speed
-        if (!control.loop && t >= control.max) {
+        const time = start + ((now - t0) / 1000) * control.speed
+        if (!control.loop && time >= control.max) {
           setValue(playing, control.max)
           setPlaying(null)
           return
         }
-        setValue(playing, control.loop ? t % control.max : t)
+        setValue(playing, control.loop ? time % control.max : time)
         frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
@@ -249,17 +387,36 @@ const VizWidget = memo(function VizWidget({
     }
   }, [playing, spec, setValue])
 
-  const choose = useCallback(
-    (option: number): void => update({ ...stateRef.current, predicted: option }),
-    [update]
-  )
+  const choose = (option: number): void => {
+    update({ ...stateRef.current, predicted: option })
+    saveNow()
+  }
+  const restart = (): void => {
+    cancelTimer()
+    setPlaying(null)
+    const current = stateRef.current
+    const from = Math.max(current.gen, stored?.gen ?? 0)
+    update({ ...initialState(spec), gen: from, knownAt: current.knownAt })
+    sendReset(from)
+  }
 
   const done = state.done.length
   return (
     <div className="viz" data-viz-key={stateKey} ref={root}>
       <div className="viz-head">
         <strong className="viz-title">{spec.title}</strong>
+        <button type="button" className="viz-reset" onClick={restart}>
+          {t('처음부터')}
+        </button>
       </div>
+      {saveError && (
+        <p className="viz-save-error" role="alert">
+          {t('학습 상태를 저장하지 못했습니다')}
+          <button type="button" onClick={retry}>
+            {t('다시 시도')}
+          </button>
+        </p>
+      )}
       {!revealed && predict && (
         <div className="viz-predict">
           <p className="viz-predict-question">

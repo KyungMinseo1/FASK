@@ -190,9 +190,10 @@ function MarkdownAnswer({
   )
   const questionId = turn?.questionId
   const turnId = turn?.turnId
+  const vizState = turn?.vizState
   const host = useMemo(
-    () => (questionId && turnId ? { questionId, turnId } : undefined),
-    [questionId, turnId]
+    () => (questionId && turnId ? { questionId, turnId, vizState } : undefined),
+    [questionId, turnId, vizState]
   )
   if (preview)
     return (

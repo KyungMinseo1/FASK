@@ -3429,6 +3429,19 @@ button.memo-saved:disabled {
   font-weight: 700;
   color: var(--ink);
 }
+.viz .viz-reset {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.viz .viz-save-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--danger);
+  font-size: 12.5px;
+}
 .viz-controls {
   display: flex;
   flex-wrap: wrap;

@@ -3,9 +3,12 @@ import assert from 'node:assert/strict'
 import { PROMPTS } from '../src/main/prompts'
 import {
   VIZ_KEY,
+  applyVizChange,
   findVizBlocks,
   hasViz,
   stripViz,
+  validVizChange,
+  validVizState,
   vizKey,
   vizKeys,
   vizTitle
@@ -34,6 +37,7 @@ import {
   plotGeometry
 } from '../src/renderer/src/personal/viz/geometry'
 import { layoutDiagram } from '../src/renderer/src/personal/viz/layout'
+import { reconcile, stamp, type LocalVizState } from '../src/renderer/src/personal/viz/state'
 
 const names = (...n: string[]): Set<string> => new Set(n)
 const parse = (spec: object): VizSpec => {
@@ -373,4 +377,70 @@ test('scene, heatmap, timer and diagram layouts follow their limits', () => {
     ]).type,
     'invalid'
   )
+})
+
+test('applyVizChange merges monotonically and applies each reset once', () => {
+  let s = applyVizChange(
+    { gen: 0, done: [0], predicted: 1, values: { a: 1 }, valuesAt: 100 },
+    { state: { gen: 0, done: [2], predicted: 0, values: { a: 5 }, valuesAt: 200 } }
+  )
+  assert.deepEqual(s, { gen: 0, values: { a: 5 }, valuesAt: 200, done: [0, 2], predicted: 1 })
+  s = applyVizChange(s, { state: { gen: 0, values: { a: 1 }, valuesAt: 100 } })
+  assert.deepEqual(s.values, { a: 5 })
+  let r = applyVizChange({ gen: 0, done: [0, 1] }, { reset: { from: 0 } })
+  assert.deepEqual(r, { gen: 1 })
+  assert.deepEqual(applyVizChange(r, { state: { gen: 0, done: [0, 1] } }), { gen: 1 })
+  assert.deepEqual(applyVizChange(r, { reset: { from: 0 } }), { gen: 1 })
+  r = applyVizChange(applyVizChange({ gen: 1 }, { reset: { from: 1 } }), { reset: { from: 1 } })
+  assert.deepEqual(r, { gen: 2 })
+  assert.deepEqual(applyVizChange(undefined, { reset: { from: 0 } }), { gen: 1 })
+  assert.deepEqual(applyVizChange({ gen: 3 }, { state: { gen: 5, done: [1] } }), { gen: 5, done: [1] })
+})
+
+test('reconcile adopts newer values, unions tasks and yields to a newer generation', () => {
+  const spec = parse({
+    v: 1,
+    title: 't',
+    controls: [slider('a')],
+    views: [text()],
+    guide: [
+      { task: 'x', when: 'a>8', explain: 'y' },
+      { task: 'x', when: 'a>9', explain: 'y' }
+    ]
+  })
+  const local: LocalVizState = { gen: 0, done: [1], values: { a: 9 }, valuesAt: 300, knownAt: 0 }
+  const merged = reconcile(spec, local, { gen: 0, done: [0], values: { a: 3 }, valuesAt: 200 })
+  assert.deepEqual(merged.done, [0, 1])
+  assert.equal(merged.values.a, 9)
+  assert.equal(merged.knownAt, 200)
+  const reset = reconcile(spec, local, { gen: 1 })
+  assert.deepEqual([reset.gen, reset.values.a, reset.done], [1, 2, []])
+  const ahead = { ...local, gen: 1 }
+  assert.equal(reconcile(spec, ahead, { gen: 0 }), ahead)
+  const skewed = { ...local, knownAt: Date.now() + 60000 }
+  assert.ok(stamp(skewed) > skewed.knownAt)
+})
+
+test('viz state and change validation rejects malformed saves', () => {
+  assert.ok(validVizState({ gen: 0, values: { a: 1, b: true, c: 'x' }, valuesAt: 5, done: [0, 5], predicted: -1 }))
+  assert.ok(validVizChange({ state: { gen: 2 } }))
+  assert.ok(validVizChange({ reset: { from: 0 } }))
+  for (const bad of [
+    { values: { a: 1 }, valuesAt: 1 },
+    { gen: 0, resets: ['r'] },
+    { gen: 0, values: { a: 1 } },
+    { gen: 0, values: Object.fromEntries('abcdefghi'.split('').map((k) => [k, 1])), valuesAt: 1 },
+    { gen: 0, values: { a: NaN }, valuesAt: 1 },
+    { gen: 0, done: [1, 1] },
+    { gen: 0, done: [6] },
+    { gen: 0, predicted: 4 }
+  ])
+    assert.equal(validVizState(bad), false, JSON.stringify(bad))
+  for (const bad of [
+    { state: { gen: 0 }, reset: { from: 0 } },
+    { reset: { from: -1 } },
+    { reset: { from: 1, x: 1 } },
+    { reset: 'r1' }
+  ])
+    assert.equal(validVizChange(bad), false, JSON.stringify(bad))
 })

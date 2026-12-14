@@ -560,5 +560,7 @@
   "건너뛰고 보기": "Skip and show",
   "정답": "Correct",
   "오답": "Not quite",
-  "일부만 표시": "Showing only part"
+  "일부만 표시": "Showing only part",
+  "처음부터": "Start over",
+  "학습 상태를 저장하지 못했습니다": "Could not save your progress"
 }

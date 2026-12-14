@@ -1,4 +1,6 @@
 /** Fenced ```fask-viz blocks inside answer Markdown: finding, stripping and keying them. */
+import type { VizChange, VizState } from '../preload/personal'
+
 export const VIZ_LANG = 'fask-viz'
 
 export interface VizBlockSpan {
@@ -116,3 +118,75 @@ export function vizKeys(text: string): string[] {
 }
 
 export const VIZ_ID = /^[a-z][a-zA-Z0-9_]{0,23}$/
+
+const MAX_GEN = 1_000_000
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+const isInt = (v: unknown, lo: number, hi: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
+const STATE_KEYS: Record<string, true> = { gen: true, values: true, valuesAt: true, done: true, predicted: true }
+
+export function validVizState(v: unknown): v is VizState {
+  if (!isPlain(v) || !Object.keys(v).every((k) => Object.hasOwn(STATE_KEYS, k))) return false
+  if (!isInt(v.gen, 0, MAX_GEN)) return false
+  if ((v.values === undefined) !== (v.valuesAt === undefined)) return false
+  if (v.valuesAt !== undefined && !isInt(v.valuesAt, 1, 8.64e15)) return false
+  if (v.values !== undefined) {
+    if (!isPlain(v.values)) return false
+    const entries = Object.entries(v.values)
+    if (entries.length > 8) return false
+    for (const [key, value] of entries) {
+      if (!VIZ_ID.test(key)) return false
+      const ok =
+        (typeof value === 'number' && Number.isFinite(value)) ||
+        typeof value === 'boolean' ||
+        (typeof value === 'string' && value.length <= 40)
+      if (!ok) return false
+    }
+  }
+  if (v.done !== undefined) {
+    if (!Array.isArray(v.done) || v.done.length > 6) return false
+    if (!v.done.every((d) => isInt(d, 0, 5)) || new Set(v.done).size !== v.done.length) return false
+  }
+  return v.predicted === undefined || isInt(v.predicted, -1, 3)
+}
+
+export function validVizChange(v: unknown): v is VizChange {
+  if (!isPlain(v)) return false
+  const keys = Object.keys(v)
+  if (keys.length !== 1) return false
+  if (keys[0] === 'state') return validVizState(v.state)
+  if (keys[0] !== 'reset' || !isPlain(v.reset)) return false
+  const reset = v.reset
+  return Object.keys(reset).length === 1 && isInt(reset.from, 0, MAX_GEN)
+}
+
+/** Drops empty `done` and undefined fields. */
+function normalize(s: VizState): VizState {
+  return {
+    gen: s.gen,
+    ...(s.values !== undefined ? { values: s.values, valuesAt: s.valuesAt } : {}),
+    ...(s.done?.length ? { done: [...s.done].sort((a, b) => a - b) } : {}),
+    ...(s.predicted !== undefined ? { predicted: s.predicted } : {})
+  }
+}
+
+/** Server-side apply. Monotone in every field, so a replayed or reordered save never undoes newer state. */
+export function applyVizChange(prev: VizState | undefined, change: VizChange): VizState {
+  if ('reset' in change) {
+    const gen = prev?.gen ?? 0
+    // Only the first reset from a generation applies; a resend or a concurrent reset finds it moved on.
+    return gen === change.reset.from ? { gen: gen + 1 } : (prev ?? { gen: 0 })
+  }
+  const next = change.state
+  if (!prev || next.gen > prev.gen) return normalize(next)
+  if (next.gen < prev.gen) return prev
+  const newer = (next.valuesAt ?? -1) > (prev.valuesAt ?? -1)
+  return normalize({
+    gen: prev.gen,
+    values: newer ? next.values : prev.values,
+    valuesAt: newer ? next.valuesAt : prev.valuesAt,
+    done: [...new Set([...(prev.done ?? []), ...(next.done ?? [])])],
+    predicted: prev.predicted ?? next.predicted
+  })
+}

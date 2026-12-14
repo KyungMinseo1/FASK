@@ -93,9 +93,12 @@ import type {
   Turn,
   TurnAuthor,
   TurnState,
+  VizChange,
+  VizState,
   Workspace
 } from '../preload/personal'
 import { noFiles, sameFiles } from '../shared/composer-files'
+import { applyVizChange, validVizChange, vizKeys } from '../shared/viz-source'
 
 /** Desktop windows load local attachments from fask-image://local/<id>; must be registered before app ready. */
 const IMAGE_SCHEME = 'fask-image'
@@ -141,6 +144,7 @@ const HUB_METHODS: ReadonlySet<string> = new Set([
   'extract-run',
   'attachment',
   'clear-attachment',
+  'save-viz-state',
   'peer-leave',
   'export-archive',
   'habits',
@@ -1063,6 +1067,18 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
   handle('clear-attachment', (questionId: string, turnId: string) => {
     store.removeAttachment(questionId, turnId)
     changed()
+  })
+  handle('save-viz-state', (questionId: string, turnId: string, key: string, change: VizChange): VizState => {
+    const q = store.record<Question>('question', questionId)
+    const t = q.turns.find((x) => x.id === turnId)
+    if (!t) throw new Error('대화 항목을 찾을 수 없습니다.')
+    // Keys are the answer's own closed blocks, so a turn stores at most one state per block.
+    if (typeof key !== 'string' || !vizKeys(t.answer).includes(key) || !validVizChange(change))
+      throw new Error(BAD_REQUEST)
+    const stored = applyVizChange(t.vizState?.[key], change)
+    store.updateTurn(questionId, turnId, { vizState: { ...(t.vizState ?? {}), [key]: stored } })
+    changed()
+    return stored
   })
   handle('refine', (raw: string, image?: string) =>
     textCall(prompt(store.settings().promptLanguage, 'refine'), raw, image)

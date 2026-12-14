@@ -526,7 +526,10 @@ function TurnView({
             />
           </div>
         )}
-        <MarkdownAnswer streaming={t.status === 'running'} turn={{ questionId, turnId: t.id }}>
+        <MarkdownAnswer
+          streaming={t.status === 'running'}
+          turn={{ questionId, turnId: t.id, vizState: t.vizState }}
+        >
           {t.answer || tr('아직 답변이 없습니다.')}
         </MarkdownAnswer>
       </div>
