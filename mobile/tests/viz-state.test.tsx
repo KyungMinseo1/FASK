@@ -29,8 +29,7 @@ const echo: Save = async (c) => ('state' in c ? c.state : { gen: c.reset.from + 
 
 // Each test uses its own turn: the remount cache is keyed by turn and block.
 let turn = 0
-function mount(api: KnowledgeApi, streaming = false) {
-  const turnId = `t${++turn}`
+function mount(api: KnowledgeApi, streaming = false, turnId = `t${++turn}`) {
   const view = (s: boolean) => (
     <ApiContext.Provider value={api}>
       <MarkdownAnswer streaming={s} turn={{ questionId: 'q', turnId }}>
@@ -39,7 +38,7 @@ function mount(api: KnowledgeApi, streaming = false) {
     </ApiContext.Provider>
   )
   const result = render(view(streaming))
-  return { rerender: (s: boolean) => result.rerender(view(s)) }
+  return { turnId, rerender: (s: boolean) => result.rerender(view(s)), unmount: result.unmount }
 }
 const slide = (value: number) =>
   act(async () => {
@@ -163,5 +162,39 @@ describe('visualization learning state', () => {
     await act(async () => fireEvent.click(screen.getByText('다시 시도')))
     await advance(0)
     expect(calls[1]).toEqual({ reset: { from: 0 } })
+  })
+
+  it('ignores a state save that returns after 처음부터 was pressed', async () => {
+    let finishSave: (s: VizState) => void = () => {}
+    const { api, calls } = fakeApi((c) =>
+      'state' in c && calls.length === 1
+        ? new Promise<VizState>((resolve) => (finishSave = () => resolve(c.state)))
+        : echo(c)
+    )
+    mount(api)
+    // Completing the task saves at once; that reply is still on its way when the user restarts.
+    await slide(9)
+    expect(calls).toHaveLength(1)
+    await act(async () => fireEvent.click(screen.getByText('처음부터')))
+    expect(text()).toBe('값 6')
+    await act(async () => finishSave(stateOf(calls[0])))
+    await advance(0)
+    expect(calls[1]).toEqual({ reset: { from: 0 } })
+    expect(text()).toBe('값 6')
+    expect(document.querySelectorAll('.viz-guide li.done')).toHaveLength(0)
+    expect(calls.slice(2).every((c) => !('state' in c) || c.state.values?.a !== 9)).toBe(true)
+  })
+
+  it('saves a change held back while streaming even if the block remounts', async () => {
+    const { api, calls } = fakeApi(echo)
+    const first = mount(api, true)
+    await slide(9)
+    await advance(800)
+    first.unmount()
+    expect(calls).toHaveLength(0)
+    mount(api, false, first.turnId)
+    await advance(0)
+    expect(calls).toHaveLength(1)
+    expect(stateOf(calls[0]).values?.a).toBe(9)
   })
 })

@@ -62,6 +62,18 @@ const slider = (id: string, min = 0, max = 10, value = 2, step = 1) => ({
 })
 const text = (t = '값 @{a*3}') => ({ type: 'text', text: t })
 
+test('string concatenation cannot grow past a cap or throw while computing derived values', () => {
+  const doubling = (from: string) => Array(100).fill(from).join('+')
+  const spec = parse({
+    v: 1,
+    title: 't',
+    derived: { d1: `'${'x'.repeat(296)}'`, d2: doubling('d1'), d3: doubling('d2'), d4: doubling('d3'), d5: doubling('d4') },
+    views: [text('@{d5}')]
+  })
+  const env = computeEnv(spec, defaultValues(spec))
+  assert.ok(typeof env.d5 === 'string' && env.d5.length <= 1000, String(String(env.d5).length))
+})
+
 test('viz expressions evaluate with precedence, functions and strings', () => {
   const run = (s: string, env = {}) => compileExpr(s, names('a', 'x'))(env)
   assert.equal(run('2+3*4^2'), 50)

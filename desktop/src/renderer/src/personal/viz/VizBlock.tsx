@@ -39,6 +39,10 @@ function remember(key: string, state: LocalVizState): void {
   LOCAL.set(key, state)
   if (LOCAL.size > LOCAL_MAX) LOCAL.delete(LOCAL.keys().next().value!)
 }
+// Blocks with a change made while no save was possible (streaming, no stored turn, reset in
+// flight). Kept outside the component so a remount still saves it. Keyed by block: an identical
+// block elsewhere only causes one extra, harmless merge.
+const HELD = new Set<string>()
 
 /** Slider, toggle, choice and steps changes are saved this long after the last one. */
 const SAVE_DELAY_MS = 800
@@ -196,8 +200,6 @@ const VizWidget = memo(function VizWidget({
   const chain = useRef<Promise<void>>(Promise.resolve())
   const timer = useRef<number | undefined>(undefined)
   const queued = useRef(false)
-  // A change made while no save is possible (streaming, no stored turn, reset in flight).
-  const deferred = useRef(false)
   // Generation a sent reset started from; null when none is in flight. Generation 0 is valid.
   const pendingReset = useRef<number | null>(null)
   const cancelTimer = (): void => {
@@ -222,16 +224,22 @@ const VizWidget = memo(function VizWidget({
   }
   const requestSave = (): void => {
     if (!hostRef.current || streamingRef.current || pendingReset.current !== null) {
-      deferred.current = true
+      HELD.add(stateKey)
       return
     }
     if (queued.current) return
     queued.current = true
-    enqueue(() => {
-      queued.current = false
-      const { questionId, turnId } = hostRef.current!
-      return api.saveVizState(questionId, turnId, stateKey, { state: toStored(spec, stateRef.current) })
-    }, apply)
+    enqueue(
+      () => {
+        queued.current = false
+        const { questionId, turnId } = hostRef.current!
+        return api.saveVizState(questionId, turnId, stateKey, { state: toStored(spec, stateRef.current) })
+      },
+      // A reply sent before 처음부터 must not bring the cleared progress back.
+      (s) => {
+        if (pendingReset.current === null) apply(s)
+      }
+    )
   }
   const saveSoon = (): void => {
     cancelTimer()
@@ -257,14 +265,12 @@ const VizWidget = memo(function VizWidget({
         apply(s)
         const local = stateRef.current
         if (
-          deferred.current ||
+          HELD.delete(stateKey) ||
           toStored(spec, local).values ||
           local.done.length ||
           local.predicted !== undefined
-        ) {
-          deferred.current = false
+        )
           requestSave()
-        }
       }
     )
   }
@@ -276,10 +282,8 @@ const VizWidget = memo(function VizWidget({
 
   // Changes held back while the answer streamed (or before the turn existed) save once it is stored.
   useEffect(() => {
-    if (!streaming && host && deferred.current && pendingReset.current === null) {
-      deferred.current = false
+    if (!streaming && host && pendingReset.current === null && HELD.delete(stateKey))
       saving.current.requestSave()
-    }
   }, [streaming, host?.turnId])
   // Another device's progress merges in; its reset (a higher generation) replaces this one.
   const storedJson = JSON.stringify(stored ?? null)

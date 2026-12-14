@@ -12,6 +12,8 @@ export class VizExprError extends Error {}
 
 export const MAX_EXPR_CHARS = 300
 export const MAX_EXPR_NODES = 200
+/** Longest string `+` can build; repeated doubling across derived values would otherwise exhaust memory. */
+export const MAX_STRING_CHARS = 1000
 
 export const num = (v: VizValue): number =>
   typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : Number(v)
@@ -214,7 +216,7 @@ export function compileExpr(source: string, allowed: ReadonlySet<string>): Compi
               const a = l(env)
               const b = r(env)
               return typeof a === 'string' || typeof b === 'string'
-                ? formatValue(a) + formatValue(b)
+                ? (formatValue(a) + formatValue(b)).slice(0, MAX_STRING_CHARS)
                 : num(a) + num(b)
             }, n)
           : node((env) => num(l(env)) - num(r(env)), n)

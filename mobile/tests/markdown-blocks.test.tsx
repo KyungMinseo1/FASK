@@ -28,7 +28,8 @@ const FIXTURES = [
   '[링크](https://example.com) 와 ![그림](https://example.com/a.png)\n\n다음',
   '앞 문단\n\n```ts\nconst unfinished = 1\n',
   '앞 문단\n\n| 가 | 나 |\n| --- | --- |',
-  '[참조 링크][r] 문단\n\n둘째 문단\n\n[r]: https://example.com'
+  '[참조 링크][r] 문단\n\n둘째 문단\n\n[r]: https://example.com',
+  '1. 단계\n\n  ```bash\n  npm install\n    --save\n  ```\n\n끝'
 ]
 
 /** Line-boundary prefixes of a fixture, including the whole text. */
