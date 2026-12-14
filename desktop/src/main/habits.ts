@@ -3,6 +3,7 @@ import type { Habit, HabitInput, HabitLine, HabitList, HabitSource, Project, Que
 import type { ExtractedHabit } from './knowledge-response'
 import { normalizeName } from './knowledge-search'
 import type { PersonalStore } from './personal-store'
+import { stripViz } from '../shared/viz-source'
 
 /**
  * Answer habits: format rules learned from the user's requests ("표로 정리해줘", "latex로 변환해줘")
@@ -104,7 +105,7 @@ export function feedbackTurns(
       createdAt: t.createdAt,
       question: clipRequest((t.refined || t.raw).trim()),
       ...(previous?.status === 'completed' && previous.answer
-        ? { previousAnswer: previous.answer.slice(0, HABIT_PREVIOUS_CHARS) }
+        ? { previousAnswer: stripViz(previous.answer).slice(0, HABIT_PREVIOUS_CHARS) }
         : {})
     })
   }

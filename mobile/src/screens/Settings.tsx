@@ -217,6 +217,10 @@ export default function Settings(): React.JSX.Element {
               <dt>{t('답변 습관')}</dt>
               <dd>{data.settings.answerHabits ? t('켜짐') : t('꺼짐')}</dd>
             </div>
+            <div>
+              <dt>{t('시각화')}</dt>
+              <dd>{data.settings.answerVisuals ? t('켜짐') : t('꺼짐')}</dd>
+            </div>
           </dl>
         </section>
         {(overlayPreviewAvailable() || (demoAvailable() && !demo)) && (

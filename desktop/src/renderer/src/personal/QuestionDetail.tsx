@@ -12,6 +12,7 @@ import { loadAttachment } from './attachment-cache'
 import { dateLabel } from './common'
 import { questionTags } from './questionTree'
 import { useT } from '../../../shared/i18n/react'
+import { stripViz } from '../../../shared/viz-source'
 
 type Run = (fn: () => Promise<unknown>) => Promise<boolean>
 
@@ -515,10 +516,19 @@ function TurnView({
                 {t.actualModel || t.model}
               </span>
             )}
-            <CopyButton text={() => t.answer} label={tr('답변 복사')} />
+            <CopyButton
+              text={() =>
+                stripViz(t.answer, (title) =>
+                  tr('[시각화: {{title}}]', { title: title || tr('제목 없음') })
+                )
+              }
+              label={tr('답변 복사')}
+            />
           </div>
         )}
-        <MarkdownAnswer>{t.answer || tr('아직 답변이 없습니다.')}</MarkdownAnswer>
+        <MarkdownAnswer streaming={t.status === 'running'} turn={{ questionId, turnId: t.id }}>
+          {t.answer || tr('아직 답변이 없습니다.')}
+        </MarkdownAnswer>
       </div>
       {onReference && <ReferenceChips references={t.references} onReference={onReference} />}
       {t.error && <p className="notice error">{t.error}</p>}

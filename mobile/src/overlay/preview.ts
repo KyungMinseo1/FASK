@@ -45,6 +45,7 @@ export function createPreviewClient(boot: Bootstrap): HubClient {
       retention: 'balanced',
       autoTitle: false,
       answerHabits: false,
+      answerVisuals: false,
       regions: [],
       jevProvider: 'typesafe',
       hasJevKey: false,

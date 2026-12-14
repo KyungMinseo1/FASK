@@ -452,6 +452,14 @@ export default function Settings({
           />
           {t('새 질문 제목 자동 생성, 질문과 이미지와 첨부 기반 (추가 모델 요청)')}
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={draft.answerVisuals}
+            onChange={(e) => change('answerVisuals', e.target.checked)}
+          />
+          {t('도움이 될 때 조절해 볼 수 있는 시각화를 답변에 넣기')}
+        </label>
       </section>
       <section>
         <h3>{t('개념 추출')}</h3>

@@ -7,6 +7,7 @@ import { questionHeading } from '../shared/questions'
 import type { JevCall, JevQuestion } from './jev-api'
 import { memoryItem, type RecallParams, type RecallResult } from './knowledge-extract'
 import type { PersonalStore } from './personal-store'
+import { stripViz } from '../shared/viz-source'
 
 export const BATCH_MAX = 50 // candidates per request: DecisionRAG Fig. 6, gains flatten past 50
 export const BATCH_CHARS = 24000 // candidate JSON per request; stays inside the default 64k/32k per-question context
@@ -165,7 +166,7 @@ export async function jevRecall(
         kind,
         title: questionHeading(q).slice(0, 80),
         ...(last?.sent ? { question: last.sent.slice(0, 200) } : {}),
-        ...(last?.answer ? { answer: last.answer.slice(0, 400) } : {}),
+        ...(last?.answer ? { answer: stripViz(last.answer).slice(0, 400) } : {}),
         ...(q.memo ? { memo: q.memo.slice(0, 200) } : {})
       }
     } catch {

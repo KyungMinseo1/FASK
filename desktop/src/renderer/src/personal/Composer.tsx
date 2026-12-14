@@ -25,6 +25,7 @@ import CopyButton from './CopyButton'
 import ReferenceChips from './ReferenceChips'
 import { Icon, type IconName } from './ToolbarIcons'
 import { useApi } from './api'
+import { hasViz, stripViz } from '../../../shared/viz-source'
 import { useT } from '../../../shared/i18n/react'
 import { sameFiles } from '../../../shared/composer-files'
 import { composerDraft, type DraftContent, type DraftMode } from './composer-draft'
@@ -335,6 +336,8 @@ export default function Composer({
     notify(() => callbacks.current.onTurnIdentified?.({ questionId, turnId }))
   }
   const locked = busy || running || unresolved
+  // This question's answer must include a visualization; kept across sends.
+  const [visualize, setVisualize] = useState(false)
   useEffect(() => {
     notify(() => callbacks.current.onInteractionState?.({ busy, running, unresolved }))
   }, [busy, running, unresolved])
@@ -519,15 +522,11 @@ export default function Composer({
       ...(pinned && !manual ? { pinModel: true } : {}),
       documents: [...now.documents],
       useMemory,
-      ...(effort ? { reasoningEffort: effort } : {})
+      ...(effort ? { reasoningEffort: effort } : {}),
+      ...(visualize ? { visualize: true } : {})
     }
     sentDraft.current = { raw: now.raw, image: now.image, documents: [...now.documents] }
-    setBusy(true)
-    setError('')
-    setActualModel('')
-    setLive({ turnId: '', answer: '', revision: 0 })
-    turn.current = ''
-    setRunning(true)
+    begin()
     let outgoingImage = now.image || undefined
     let annotated = false
     if (includeCapture && onCapture) {
@@ -552,6 +551,38 @@ export default function Composer({
       ...(annotated ? { annotated: true } : {})
     })
   }
+  /** Marks a request as running before it is sent. */
+  const begin = (): void => {
+    setBusy(true)
+    setError('')
+    setActualModel('')
+    setLive({ turnId: '', answer: '', revision: 0 })
+    turn.current = ''
+    setRunning(true)
+  }
+  /** Follow-up asking for a visualization of the last answer; the draft being written stays. */
+  const askVisual = async (): Promise<void> => {
+    if (locked || running || !questionId) return
+    setSentModel(choosing ? model : routing.source === 'jev' || !decidedOnSend ? autoModel : '')
+    sentDraft.current = null
+    begin()
+    await submit({
+      projectId,
+      questionId,
+      raw: t('위 답변의 핵심 개념을 직접 조절해 보며 이해할 수 있게 시각화해 주세요.'),
+      refined: '',
+      model: choosing ? model : autoModel,
+      ...(pinned && !manual ? { pinModel: true } : {}),
+      documents: [],
+      useMemory,
+      ...(effort ? { reasoningEffort: effort } : {}),
+      visualize: true,
+      requestId: crypto.randomUUID()
+    })
+  }
+  const vizQuestion = questionId ?? question.current
+  const vizTurn =
+    live.turnId && vizQuestion ? { questionId: vizQuestion, turnId: live.turnId } : undefined
   /** Replays the exact frozen request to learn whether the hub accepted it. */
   const replay = (): void => {
     if (pending.current && !busy) void submit(pending.current)
@@ -635,15 +666,27 @@ export default function Composer({
               )}
             </span>
             {!running && live.answer && (
-              <CopyButton text={() => live.answer} label={t('답변 복사')} />
+              <CopyButton
+                text={() =>
+                  stripViz(live.answer, (title) =>
+                    t('[시각화: {{title}}]', { title: title || t('제목 없음') })
+                  )
+                }
+                label={t('답변 복사')}
+              />
             )}
           </div>
-          <MarkdownAnswer>
+          <MarkdownAnswer streaming={running} turn={vizTurn}>
             {live.answer ||
               (capturing
                 ? t('현재 화면을 캡처하고 있습니다…')
                 : t('모델 응답을 기다리고 있습니다…'))}
           </MarkdownAnswer>
+          {questionId && !running && live.answer && !hasViz(live.answer) && (
+            <button className="viz-ask" disabled={locked} onClick={() => void askVisual()}>
+              {t('시각화로 보기')}
+            </button>
+          )}
           {onReference && !running && (
             <ReferenceChips
               references={recentQuestion?.turns.find((x) => x.id === live.turnId)?.references}
@@ -831,6 +874,19 @@ export default function Composer({
             {t('지식 참고')}
           </label>
         )}
+        <label
+          className={`capture-toggle ${visualize ? 'checked' : ''}`}
+          title={t('이번 답변에 조절해 볼 수 있는 시각화를 넣습니다')}
+        >
+          <input
+            type="checkbox"
+            aria-label={t('시각화')}
+            checked={visualize}
+            disabled={locked}
+            onChange={(e) => setVisualize(e.target.checked)}
+          />
+          {t('시각화')}
+        </label>
         <button disabled={locked || !canRefine} onClick={() => void refine()}>
           <Icon name="refine" />
           {t('질문 다듬기')}

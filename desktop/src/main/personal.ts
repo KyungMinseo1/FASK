@@ -44,7 +44,7 @@ import {
   toLines
 } from './habits'
 import { HabitDetector } from './habit-detect'
-import { prompt } from './prompts'
+import { answerHead, prompt } from './prompts'
 import { buildExport, EXPORT_TOO_LARGE, EXPORT_TRANSFER_MAX } from './knowledge-export'
 import { questionShortcutInfo, registerQuestionShortcut } from './personal-shortcuts'
 import { localModels, normalizeEndpoint, streamChat, type WireMessage } from './local-api'
@@ -173,6 +173,8 @@ interface AskPlan {
   autoTitle: boolean
   /** Habit lines sent by a linked PC; null = this PC's own habits. */
   habits: HabitLine[] | null
+  /** The answer may include a visualization when it helps. */
+  visuals: boolean
 }
 
 export interface PersonalRuntime {
@@ -898,6 +900,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       retention: settings.retention,
       autoTitle: !!settings.autoTitle,
       answerHabits: !!settings.answerHabits,
+      answerVisuals: !!settings.answerVisuals,
       jevProvider: settings.jevProvider,
       jevRouting: !!settings.jevRouting,
       jevPreviewSec: Number(settings.jevPreviewSec),
@@ -1163,7 +1166,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           typeof h.when === 'string' &&
           h.when.length <= 200 &&
           typeof h.project === 'boolean'
-      )
+      ) ||
+      (v.visuals !== undefined && typeof v.visuals !== 'boolean')
     )
       throw new Error(BAD_REQUEST)
     return {
@@ -1175,7 +1179,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       jevRecall: v.jevRecall,
       promptLanguage: v.promptLanguage,
       autoTitle: v.autoTitle,
-      habits: v.habits.map((h) => ({ rule: h.rule, when: h.when, project: h.project }))
+      habits: v.habits.map((h) => ({ rule: h.rule, when: h.when, project: h.project })),
+      visuals: v.visuals === true
     }
   }
   const ask = async (input: AskInput, origin: AskOrigin): Promise<AskResult> => {
@@ -1199,6 +1204,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     const effort = input.reasoningEffort
     if (effort !== undefined && !['low', 'medium', 'high'].includes(effort))
       throw new Error('추론 강도가 잘못되었습니다.')
+    if (input.visualize !== undefined && typeof input.visualize !== 'boolean') throw new Error(BAD_REQUEST)
     const profile = store.active,
       settings = store.settings(profile)
     // A model the user picked for this question skips routing, Jev included.
@@ -1216,7 +1222,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
         jevRecall: peerAsk.jevRecall,
         promptLanguage: peerAsk.promptLanguage,
         autoTitle: peerAsk.autoTitle,
-        habits: peerAsk.habits
+        habits: peerAsk.habits,
+        visuals: peerAsk.visuals === true
       }
       author = {
         profileId: peerAsk.author.profileId,
@@ -1240,7 +1247,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
         jevRecall: settings.jevRecall,
         promptLanguage: settings.promptLanguage,
         autoTitle: settings.autoTitle,
-        habits: null
+        habits: null,
+        visuals: settings.answerVisuals
       }
       const me = store.profile()
       author = {
@@ -1268,7 +1276,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           annotated,
           input.useMemory ?? null,
           effort ?? '',
-          pinned
+          pinned,
+          input.visualize === true
         ])
       )
       .digest('hex')
@@ -1406,7 +1415,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           {
             role: 'system',
             content:
-              prompt(lang, 'answer', { project: project.name }) +
+              answerHead(lang, project.name, input.visualize === true ? 'required' : plan.visuals ? 'auto' : 'off') +
               (memory.context.length
                 ? `\n\n${prompt(lang, 'answer-memory', { context: JSON.stringify(memory.context) })}`
                 : '') +
@@ -1563,7 +1572,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       jevRecall: s.jevRecall && s.hasJevKey,
       promptLanguage: s.promptLanguage,
       autoTitle: s.autoTitle,
-      habits
+      habits,
+      visuals: s.answerVisuals
     }
     return [{ ...input, model, peer }]
   }

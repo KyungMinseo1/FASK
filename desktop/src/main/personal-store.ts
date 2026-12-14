@@ -46,6 +46,7 @@ import {
   upgradeConcepts,
   type LegacyConcept
 } from './personal-backup'
+import { stripViz } from '../shared/viz-source'
 
 export const defaults: LocalSettings = {
   endpoint: 'http://127.0.0.1:8317/v1',
@@ -65,6 +66,7 @@ export const defaults: LocalSettings = {
   retention: 'balanced',
   autoTitle: true,
   answerHabits: true,
+  answerVisuals: true,
   regions: [],
   jevProvider: 'typesafe',
   hasJevKey: false,
@@ -175,7 +177,7 @@ export function mentionTurns(turns: Turn[], c: Pick<Concept, 'name' | 'aliases'>
   const names = [c.name, ...c.aliases].map((n) => n.trim().toLowerCase()).filter(Boolean)
   return turns
     .filter((t) => {
-      const text = [t.raw, t.refined, t.sent, t.answer].join('\n').toLowerCase()
+      const text = [t.raw, t.refined, t.sent, stripViz(t.answer)].join('\n').toLowerCase()
       return names.some((n) => text.includes(n))
     })
     .map((t) => t.id)

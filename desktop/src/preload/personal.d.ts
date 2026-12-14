@@ -71,6 +71,8 @@ export interface LocalSettings {
   autoTitle: boolean
   /** Learn answer-format habits from feedback and apply them to answers. */
   answerHabits: boolean
+  /** Answers may include an interactive fask-viz block when it helps understanding. */
+  answerVisuals: boolean
   regions: CaptureRegion[]
   displayId?: number
   /** Jev (TypeSafe decision model) provider; the key itself never leaves main. */
@@ -142,6 +144,8 @@ export interface PeerAsk {
   promptLanguage: 'ko' | 'en'
   autoTitle: boolean
   habits: HabitLine[]
+  /** Absent from older linked PCs: treated as off. */
+  visuals?: boolean
 }
 /** Remote ids a linked PC's renderer must forget (drafts, watches). */
 /** Background app update: `ready` means the installer is downloaded and verified. */
@@ -443,6 +447,8 @@ export interface AskInput {
   reasoningEffort?: ReasoningEffort
   /** The user picked `model` for this question; it wins over auto routing. */
   pinModel?: boolean
+  /** This answer must include one fask-viz block. */
+  visualize?: boolean
 }
 export interface StreamEvent {
   requestId: string

@@ -17,6 +17,8 @@ import koTidy from './ko/tidy.md?raw'
 import koRetag from './ko/retag.md?raw'
 import koHabits from './ko/habits.md?raw'
 import koAnswerHabits from './ko/answer-habits.md?raw'
+import koVisualize from './ko/visualize.md?raw'
+import koVisualizeRequired from './ko/visualize-required.md?raw'
 import enAnswer from './en/answer.md?raw'
 import enAnswerMemory from './en/answer-memory.md?raw'
 import enAnnotation from './en/annotation.md?raw'
@@ -33,6 +35,8 @@ import enTidy from './en/tidy.md?raw'
 import enRetag from './en/retag.md?raw'
 import enHabits from './en/habits.md?raw'
 import enAnswerHabits from './en/answer-habits.md?raw'
+import enVisualize from './en/visualize.md?raw'
+import enVisualizeRequired from './en/visualize-required.md?raw'
 
 export type PromptLanguage = LocalSettings['promptLanguage']
 
@@ -55,7 +59,9 @@ const ko = {
   tidy: clean(koTidy),
   retag: clean(koRetag),
   habits: clean(koHabits),
-  'answer-habits': clean(koAnswerHabits)
+  'answer-habits': clean(koAnswerHabits),
+  visualize: clean(koVisualize),
+  'visualize-required': clean(koVisualizeRequired)
 }
 export type PromptName = keyof typeof ko
 const en: Record<PromptName, string> = {
@@ -74,7 +80,9 @@ const en: Record<PromptName, string> = {
   tidy: clean(enTidy),
   retag: clean(enRetag),
   habits: clean(enHabits),
-  'answer-habits': clean(enAnswerHabits)
+  'answer-habits': clean(enAnswerHabits),
+  visualize: clean(enVisualize),
+  'visualize-required': clean(enVisualizeRequired)
 }
 export const PROMPTS: Record<PromptLanguage, Record<PromptName, string>> = { ko, en }
 
@@ -85,4 +93,14 @@ export function prompt(language: PromptLanguage, name: PromptName, vars: Record<
     if (value === undefined) throw new Error(`Prompt ${language}/${name} needs {{${key}}}`)
     return value
   })
+}
+
+export type VisualMode = 'off' | 'auto' | 'required'
+/** The answer system prompt's fixed head: answer instruction plus visualization instructions. */
+export function answerHead(language: PromptLanguage, project: string, visual: VisualMode): string {
+  return (
+    prompt(language, 'answer', { project }) +
+    (visual !== 'off' ? `\n\n${prompt(language, 'visualize')}` : '') +
+    (visual === 'required' ? `\n\n${prompt(language, 'visualize-required')}` : '')
+  )
 }

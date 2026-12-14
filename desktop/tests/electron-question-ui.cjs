@@ -23,6 +23,9 @@ const pass = (label) => {
   checkpoint(label)
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+const vizBlock = (spec) => `\`\`\`fask-viz\n${JSON.stringify(spec)}\n\`\`\``
+const VIZ_SLIDER = { id: 'a', type: 'slider', label: 'a', min: 0, max: 10, step: 1, value: 2 }
+const VIZ_STREAM = vizBlock({ v: 1, title: '스트림 시각화', controls: [VIZ_SLIDER], views: [{ type: 'text', text: '값 @{a*3}' }] })
 async function wait(fn, label) {
   for (let i = 0; i < 80; i++) {
     if (await fn()) return pass(label)
@@ -111,6 +114,19 @@ app.whenReady().then(async () => {
           const size = Math.ceil(answer.length / 6)
           return stream(Array.from({ length: 6 }, (_, i) => answer.slice(i * size, (i + 1) * size)))
         }
+        if (text.includes('시각화 스트림')) {
+          const third = Math.ceil(VIZ_STREAM.length / 3)
+          return stream([
+            '문단 하나입니다.\n\n문단 둘입니다.\n\n문단 셋입니다.\n\n',
+            VIZ_STREAM.slice(0, third),
+            VIZ_STREAM.slice(third, third * 2),
+            VIZ_STREAM.slice(third * 2, -3),
+            `${VIZ_STREAM.slice(-3)}\n\n`,
+            '마지막',
+            ' 문단',
+            '입니다.'
+          ])
+        }
         if (!text.includes('느린')) return res.end(`${chunk(`답변: ${text}`)}data: [DONE]\n\n`)
         stream(Array.from({ length: 12 }, (_, i) => `조각${i} `))
       })
@@ -182,6 +198,52 @@ app.whenReady().then(async () => {
     put('qb', project.id, 0, '현재 대화 질문 B', [
       turn('tb1', '질문 B1', { actualModel: 'test-deep' }),
       turn('tb2', '질문 B2', { references: refs })
+    ])
+    const vizAnswer = (block) => `시각화 앞 문단입니다.\n\n${block}\n\n시각화 뒤 문단입니다.`
+    put('qv', project.id, 1, '시각화 질문 V', [
+      turn('tv', '시각화 V', {
+        answer: vizAnswer(
+          vizBlock({
+            v: 1,
+            title: '조절 예시',
+            controls: [VIZ_SLIDER, { id: 's', type: 'steps', label: '단계', count: 3, labels: ['하나', '둘', '셋'] }],
+            views: [
+              { type: 'text', text: '값 @{a*3}' },
+              { type: 'cells', frames: [[5, 3, 8], [3, 5, 8], [3, 5, 8]], frame: 's', on: 'i==s' },
+              {
+                type: 'diagram',
+                nodes: [
+                  { id: 'n1', label: '시작' },
+                  { id: 'n2', label: '중간', on: 'a>=8' },
+                  { id: 'n3', label: '끝' }
+                ],
+                edges: [
+                  { from: 'n1', to: 'n2' },
+                  { from: 'n2', to: 'n3' }
+                ]
+              }
+            ],
+            guide: [{ task: 'a를 8 이상으로 올려 보세요', when: 'a>=8', explain: '값이 커졌습니다' }]
+          })
+        )
+      })
+    ])
+    put('qz', project.id, 2, '시각화 질문 Z', [
+      turn('tz', '시각화 Z', { answer: vizAnswer('```fask-viz\n{"v":1,"title":\n```') })
+    ])
+    put('qy', project.id, 3, '시각화 질문 Y', [
+      turn('ty', '시각화 Y', {
+        answer: vizAnswer(
+          vizBlock({
+            v: 1,
+            title: '일부 오류',
+            views: [
+              { type: 'diagram', nodes: [{ id: 'a', label: 'A' }], edges: [{ from: 'a', to: 'zz' }] },
+              { type: 'text', text: '정상 보기' }
+            ]
+          })
+        )
+      })
     ])
     seed.close()
 
@@ -318,6 +380,68 @@ app.whenReady().then(async () => {
     )
     await toggle('개념')
     await shot('dashboard-note')
+
+    // ---------- interactive visualizations ----------
+    const heapBefore = await js('performance.memory.usedJSHeapSize')
+    const findCard = async (title) => {
+      await js(`setValue('.search-field input',${JSON.stringify(title)})`)
+      await wait(
+        () =>
+          js(
+            `(()=>{const c=[...document.querySelectorAll('.question-card')];return c.length===1&&c[0].textContent.includes(${JSON.stringify(title)})})()`
+          ),
+        `search finds ${title}`
+      )
+    }
+    await findCard('시각화 질문 V')
+    const preview = await js("document.querySelector('.question-card').textContent")
+    assert.ok(preview.includes('[시각화:') && !preview.includes('"type"'), preview)
+    pass('list previews show a visualization marker instead of its JSON')
+    report.vizRenderMs = await js(
+      "new Promise((done)=>{const t0=performance.now();document.querySelector('.question-card').click();const tick=()=>document.querySelector('.question-detail .viz svg')?done(performance.now()-t0):requestAnimationFrame(tick);tick()})"
+    )
+    const vizText = () => js("document.querySelector('.question-detail .viz-text')?.textContent")
+    assert.equal(await vizText(), '값 6')
+    await js("window.__p=document.querySelector('.question-detail .markdown-answer p')")
+    await js("setValue('.question-detail .viz input[type=range]','9')")
+    await wait(async () => (await vizText()) === '값 27', 'slider updates the text view')
+    assert.equal(await js("document.querySelectorAll('.question-detail .viz-guide li.done').length"), 1)
+    assert.equal(await js("document.querySelector('.question-detail .markdown-answer p')===window.__p"), true)
+    pass('a slider change completes the guide task without re-rendering the answer text')
+    const cells = () => js("[...document.querySelectorAll('.question-detail .viz-cell')].map(c=>c.textContent).join(',')")
+    assert.equal(await js("document.querySelector('.question-detail .viz-steps-count').textContent"), '1/3')
+    const before = await cells()
+    await js("[...document.querySelectorAll('.question-detail .viz-steps button')].find(b=>b.textContent==='다음').click()")
+    await wait(
+      () => js("document.querySelector('.question-detail .viz-steps-count').textContent==='2/3'"),
+      'steps advance'
+    )
+    assert.notEqual(await cells(), before)
+    report.vizFrames = await js(
+      "(async()=>{const gaps=[];let last=performance.now();for(let i=0;i<60;i++){setValue('.question-detail .viz input[type=range]',String(i%11));await new Promise((r)=>requestAnimationFrame(r));const now=performance.now();gaps.push(now-last);last=now}gaps.sort((a,b)=>a-b);return {p50:gaps[29],p95:gaps[56]}})()"
+    )
+    assert.ok(report.vizFrames.p95 < 50, `slider frame p95 ${report.vizFrames.p95}ms`)
+    pass('slider drags stay under the frame budget')
+    await shot('viz-detail')
+    await findCard('시각화 질문 Z')
+    await js("document.querySelector('.question-card').click()")
+    await wait(
+      () => js("!!document.querySelector('.question-detail .viz-error')&&document.querySelector('.question-detail .viz-error').textContent.includes('원본 보기')"),
+      'a broken block shows an error with its source'
+    )
+    await findCard('시각화 질문 Y')
+    await js("document.querySelector('.question-card').click()")
+    await wait(
+      () =>
+        js(
+          "document.querySelectorAll('.question-detail .viz-view-error').length===1&&document.querySelector('.question-detail .viz-text')?.textContent==='정상 보기'"
+        ),
+      'one broken view does not hide the others'
+    )
+    report.vizHeap = { before: heapBefore, after: await js('performance.memory.usedJSHeapSize') }
+    await js("setValue('.search-field input','')")
+    assert.deepEqual(report.consoleErrors, [])
+    await openNote('현재 대화 질문 B')
 
     // ---------- dashboard: resizable and expandable note ----------
     const width = (s) => js(`rect(${JSON.stringify(s)}).width`)
@@ -1007,6 +1131,32 @@ app.whenReady().then(async () => {
       'a finished paragraph was re-rendered'
     )
     pass('finished answer blocks keep their DOM while streaming')
+
+    // A visualization streams in: pending while open, interactive once closed, kept through later chunks.
+    await ov(`setValue('${main} .composer > textarea','시각화 스트림')`)
+    await ov(
+      `(()=>{const c=document.querySelector('${main} [aria-label="화면 캡처 포함"]');if(c&&c.checked)c.click()})()`
+    )
+    await ov(`document.querySelector('${main} .composer-actions .primary').click()`)
+    const streamed = await ov(
+      `new Promise((done)=>{const root='${main} .live-answer';let pending=false,first=null;const tick=()=>{const p=document.querySelector(root+' .markdown-answer p');if(p&&!first)first=p;if(document.querySelector(root+' .viz-pending'))pending=true;const range=document.querySelector(root+' .viz input[type=range]');if(range){setValue(root+' .viz input[type=range]','9');window.__vizFirst=first;done({pending,tail:document.querySelector(root+' .markdown-answer').textContent.includes('마지막')})}else requestAnimationFrame(tick)};tick()})`
+    )
+    assert.deepEqual(streamed, { pending: true, tail: false })
+    await wait(
+      () =>
+        js(
+          "window.fask.snapshot().then(s=>s.questions.some(q=>q.turns.some(t=>t.raw==='시각화 스트림'&&t.status==='completed')))"
+        ),
+      'the visualization stream completes'
+    )
+    await wait(
+      () => ov(`document.querySelector('${main} .live-answer .markdown-answer')?.textContent.includes('마지막 문단입니다.')`),
+      'the paragraph after the block shows'
+    )
+    assert.equal(await ov(`document.querySelector('${main} .live-answer .viz-text')?.textContent`), '값 27')
+    assert.equal(await ov(`document.querySelector('${main} .live-answer .markdown-answer p')===window.__vizFirst`), true)
+    pass('a streamed visualization keeps its state while the answer continues')
+    await shot('viz-overlay', overlay)
 
     report.success = true
     checkpoint('done')

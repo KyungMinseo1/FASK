@@ -58,6 +58,7 @@ import './habits.test'
 import './jev.test'
 import './profile.test'
 import './compute.test'
+import './viz.test'
 import {
   answerJustCompleted,
   applyDelta,

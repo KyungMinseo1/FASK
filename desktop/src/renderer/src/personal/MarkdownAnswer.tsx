@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef } from 'react'
 import CopyButton from './CopyButton'
 import { Icon } from './ToolbarIcons'
-import ReactMarkdown, { type Options } from 'react-markdown'
+import ReactMarkdown, { type ExtraProps, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
@@ -10,6 +10,8 @@ import 'katex/contrib/copy-tex'
 import { useT } from '../../../shared/i18n/react'
 import { previewSource } from './preview-source'
 import { splitBlocks } from './markdown-blocks'
+import { stripViz } from '../../../shared/viz-source'
+import { VizBlock, VizHost, VizStreaming, type VizTurn } from './viz/VizBlock'
 
 /** Models often emit \(..\) / \[..\]; remark-math only knows $..$ / $$..$$. Skip code spans/blocks. */
 export function normalizeMath(text: string): string {
@@ -74,6 +76,15 @@ function CodeBlock({ children }: { children?: React.ReactNode }): React.JSX.Elem
   )
 }
 
+/** A ```fask-viz fence becomes an interactive block; any other fence stays code. */
+function Pre({ node, children }: React.ComponentProps<'pre'> & ExtraProps): React.JSX.Element {
+  const code = node?.children[0]
+  const className = code?.type === 'element' ? code.properties.className : undefined
+  if (code?.type === 'element' && Array.isArray(className) && className.includes('language-fask-viz'))
+    return <VizBlock source={code.children.map((c) => (c.type === 'text' ? c.value : '')).join('')} />
+  return <CodeBlock>{children}</CodeBlock>
+}
+
 function MathBlock({ children }: { children?: React.ReactNode }): React.JSX.Element {
   const t = useT()
   const ref = useRef<HTMLElement>(null)
@@ -134,7 +145,7 @@ export const FULL_COMPONENTS: Options['components'] = {
   a: Link,
   img: ImageLabel,
   table: Table,
-  pre: CodeBlock,
+  pre: Pre,
   figure: MathBlock
 }
 const PREVIEW_COMPONENTS: Options['components'] = {
@@ -161,14 +172,27 @@ const MarkdownBlock = memo(function MarkdownBlock({ source }: { source: string }
 /** Render model output as text/Markdown, never executable HTML or remote image requests. */
 function MarkdownAnswer({
   children,
-  preview = false
+  preview = false,
+  streaming = false,
+  turn
 }: {
   children: string
   preview?: boolean
+  /** The answer is still arriving: unfinished visualizations show as pending. */
+  streaming?: boolean
+  /** The stored turn this answer belongs to, for visualization state. */
+  turn?: VizTurn
 }): React.JSX.Element {
+  const t = useT()
   const blocks = useMemo(
     () => (preview ? [] : splitBlocks(normalizeMath(children))),
     [children, preview]
+  )
+  const questionId = turn?.questionId
+  const turnId = turn?.turnId
+  const host = useMemo(
+    () => (questionId && turnId ? { questionId, turnId } : undefined),
+    [questionId, turnId]
   )
   if (preview)
     return (
@@ -179,16 +203,26 @@ function MarkdownAnswer({
           skipHtml
           components={PREVIEW_COMPONENTS}
         >
-          {normalizeMath(previewSource(children))}
+          {normalizeMath(
+            previewSource(
+              stripViz(children, (title) =>
+                t('[시각화: {{title}}]', { title: title || t('제목 없음') })
+              )
+            )
+          )}
         </ReactMarkdown>
       </div>
     )
   return (
-    <div className="markdown-answer">
-      {blocks.map((block, i) => (
-        <MarkdownBlock key={i} source={block} />
-      ))}
-    </div>
+    <VizStreaming.Provider value={streaming}>
+      <VizHost.Provider value={host}>
+        <div className="markdown-answer">
+          {blocks.map((block, i) => (
+            <MarkdownBlock key={i} source={block} />
+          ))}
+        </div>
+      </VizHost.Provider>
+    </VizStreaming.Provider>
   )
 }
 

@@ -21,10 +21,10 @@ app.setPath('userData', mkdtempSync(join(tmpdir(), 'fask-smoke-ui-')))
 let server
 let failNextQuestion = false
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
-// seed (+failed follow-up), 간단한 질문, two pen-annotation questions (true/false), image+file
-// question (+two overlay follow-ups: the overlay opens on the most recent question), 중복 방지 질문
-// (+느린 답변), 캡처 기록.
-const QUESTION_COUNT = 7
+// seed (+failed follow-up), 간단한 질문, two pen-annotation questions (true/false), four visualization
+// prompt questions, image+file question (+two overlay follow-ups: the overlay opens on the most recent
+// question), 중복 방지 질문 (+느린 답변), 캡처 기록.
+const QUESTION_COUNT = 11
 async function wait(fn, label) {
   for (let i = 0; i < 80; i++) {
     if (await fn()) {
@@ -352,6 +352,30 @@ app.whenReady().then(async () => {
         throw new Error(`annotation instruction mismatch (annotated=${annotated})`)
     }
     report.checks.push('pen annotation prompt only for annotated captures')
+    // Visualization instructions: on by setting (auto), forced per question, ahead of the pen note.
+    const askSystem = async (id, input) => {
+      await js(`window.fask.ask(${JSON.stringify({ requestId: `smoke-viz-${id}`, projectId: project.id, raw: `시각화 질문 ${id}`, model: 'test-fast', ...input })})`)
+      await wait(
+        () =>
+          js(
+            `window.fask.snapshot().then(s=>s.questions.some(q=>q.turns.some(t=>t.raw===${JSON.stringify(`시각화 질문 ${id}`)}&&t.status==='completed')))`
+          ),
+        `visualize ask ${id} completed`
+      )
+      return lastSystem
+    }
+    let system = await askSystem('a', { visualize: true })
+    if (!system.includes('fask-viz') || !system.includes('반드시 하나')) throw new Error('required visualization prompt missing')
+    system = await askSystem('b', {})
+    if (!system.includes('fask-viz') || system.includes('반드시 하나')) throw new Error('auto visualization prompt mismatch')
+    system = await askSystem('c', { visualize: true, annotated: true, image: penImage })
+    if (!(system.indexOf('조절형 시각화') < system.indexOf('펜으로 직접 그린 표시')))
+      throw new Error('visualization prompt must precede the pen note')
+    await js('window.fask.snapshot().then(s=>window.fask.saveSettings({...s.settings,answerVisuals:false}))')
+    system = await askSystem('d', {})
+    if (system.includes('fask-viz')) throw new Error('visualization prompt sent while the setting is off')
+    await js('window.fask.snapshot().then(s=>window.fask.saveSettings({...s.settings,answerVisuals:true}))')
+    report.checks.push('visualize prompt follows setting and per-question flag')
     await js("document.querySelector('.settings-back').click()")
     await wait(() => js("!document.querySelector('.settings-page')"), 'settings closes')
     await js(

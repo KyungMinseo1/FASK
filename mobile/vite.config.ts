@@ -25,6 +25,7 @@ export default defineConfig({
       'rehype-katex',
       'katex',
       '@xyflow/react',
+      '@dagrejs/dagre',
       'd3-hierarchy',
       '@cloudflare/opaque-ts',
       'i18next',

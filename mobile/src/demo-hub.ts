@@ -264,6 +264,7 @@ function seed(): { data: Snapshot; images: Map<string, string> } {
         retention: 'balanced',
         autoTitle: true,
         answerHabits: true,
+        answerVisuals: true,
         regions: [],
         jevProvider: 'typesafe',
         hasJevKey: false,

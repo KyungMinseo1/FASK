@@ -2,6 +2,7 @@
 // Trigram MATCH cannot find terms shorter than 3 characters, so 1–2 character terms use LIKE.
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { Concept, Question } from '../preload/personal'
+import { stripViz } from '../shared/viz-source'
 
 export type SearchKind = 'concept' | 'question'
 export interface SearchHit {
@@ -79,7 +80,7 @@ export function conceptText(c: Pick<Concept, 'name' | 'aliases' | 'definition'>)
 
 export function questionText(q: Pick<Question, 'title' | 'memo' | 'turns'>): string {
   const turns = q.turns
-    .map((t) => `${t.sent || t.refined || t.raw}\n${t.answer}`)
+    .map((t) => `${t.sent || t.refined || t.raw}\n${stripViz(t.answer)}`)
     .join('\n')
     .slice(0, QUESTION_TURN_CHARS)
   return [q.title ?? '', q.memo ?? '', turns].join('\n')
