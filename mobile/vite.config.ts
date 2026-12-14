@@ -20,6 +20,8 @@ export default defineConfig({
       'react-markdown',
       'remark-gfm',
       'remark-math',
+      'unified',
+      'remark-parse',
       'rehype-katex',
       'katex',
       '@xyflow/react',

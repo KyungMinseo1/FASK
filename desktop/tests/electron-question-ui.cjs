@@ -94,17 +94,25 @@ app.whenReady().then(async () => {
         res.setHeader('Content-Type', 'text/event-stream')
         if (system.includes('대화 제목 생성')) return res.end(`${chunk('"제목"')}data: [DONE]\n\n`)
         if (system.includes('JSON만 출력')) return res.end(`${chunk('{}')}data: [DONE]\n\n`)
+        const stream = (pieces) => {
+          let sent = 0
+          const timer = setInterval(() => {
+            if (res.destroyed) return clearInterval(timer)
+            res.write(chunk(pieces[sent]))
+            if (++sent === pieces.length) {
+              clearInterval(timer)
+              res.end('data: [DONE]\n\n')
+            }
+          }, 150)
+          res.on('close', () => clearInterval(timer))
+        }
+        if (text.includes('블록 스트림')) {
+          const answer = '첫 문단입니다.\n\n둘째 문단입니다.\n\n셋째 문단'
+          const size = Math.ceil(answer.length / 6)
+          return stream(Array.from({ length: 6 }, (_, i) => answer.slice(i * size, (i + 1) * size)))
+        }
         if (!text.includes('느린')) return res.end(`${chunk(`답변: ${text}`)}data: [DONE]\n\n`)
-        let sent = 0
-        const timer = setInterval(() => {
-          if (res.destroyed) return clearInterval(timer)
-          res.write(chunk(`조각${sent} `))
-          if (++sent === 12) {
-            clearInterval(timer)
-            res.end('data: [DONE]\n\n')
-          }
-        }, 150)
-        res.on('close', () => clearInterval(timer))
+        stream(Array.from({ length: 12 }, (_, i) => `조각${i} `))
       })
     })
     await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -968,6 +976,37 @@ app.whenReady().then(async () => {
       () => ov(`document.querySelector('${main} .composer > textarea').value===''`),
       'the overlay composer is empty after the answer'
     )
+
+    // Streaming renders block by block: a finished paragraph keeps its DOM node.
+    await ov(`setValue('${main} .composer > textarea','블록 스트림')`)
+    await ov(
+      `(()=>{const c=document.querySelector('${main} [aria-label="화면 캡처 포함"]');if(c&&c.checked)c.click()})()`
+    )
+    await ov(`document.querySelector('${main} .composer-actions .primary').click()`)
+    await wait(
+      () =>
+        ov(
+          `(()=>{const p=document.querySelectorAll('${main} .live-answer .markdown-answer p');if(p.length<2)return false;window.__s=p[0];return true})()`
+        ),
+      'the streamed answer shows two paragraphs'
+    )
+    await wait(
+      () =>
+        js(
+          "window.fask.snapshot().then(s=>s.questions.some(q=>q.turns.some(t=>t.raw==='블록 스트림'&&t.status==='completed')))"
+        ),
+      'the block stream completes'
+    )
+    await wait(
+      () => ov(`document.querySelector('${main} .live-answer .markdown-answer')?.textContent.includes('셋째 문단')`),
+      'the last paragraph shows'
+    )
+    assert.equal(
+      await ov(`document.querySelector('${main} .live-answer .markdown-answer p')===window.__s`),
+      true,
+      'a finished paragraph was re-rendered'
+    )
+    pass('finished answer blocks keep their DOM while streaming')
 
     report.success = true
     checkpoint('done')

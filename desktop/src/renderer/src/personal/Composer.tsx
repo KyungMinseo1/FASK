@@ -141,9 +141,21 @@ export default function Composer({
   )
   // The stream subscription is registered once, so it reads the latest answer through a ref.
   const liveRef = useRef(live)
+  // Pending animation frame that shows liveRef; deltas between frames render once.
+  const frame = useRef(0)
   const setLive = (next: LiveAnswer): void => {
+    if (frame.current) cancelAnimationFrame(frame.current)
+    frame.current = 0
     liveRef.current = next
     setLiveState(next)
+  }
+  const queueLive = (next: LiveAnswer): void => {
+    liveRef.current = next
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      setLiveState(liveRef.current)
+    })
   }
   const [running, setRunning] = useState(recentTurn?.status === 'running')
   // An attached image wins over the screen capture, as in attach().
@@ -402,7 +414,7 @@ export default function Composer({
           revision: event.revision,
           delta: event.delta
         })
-        setLive(r.live)
+        queueLive(r.live)
         if (r.resync) void resync()
       }
       // The server stores the final state before `done`; completion is handled by applyState.
@@ -416,6 +428,7 @@ export default function Composer({
     return () => {
       offStream()
       offChanged()
+      if (frame.current) cancelAnimationFrame(frame.current)
     }
     // Mount-only subscription; handlers read refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
