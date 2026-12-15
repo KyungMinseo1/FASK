@@ -6,7 +6,7 @@
 - plot 함수·선분에 width 1~6, dash:true.
   {"type":"timeline","events":[{"time":"1789","label":"...","detail":"...","on":"s==0"}]}
   {"type":"heatmap","rows":["A","B"],"cols":["x","y","z"],"value":"r*a+c","labels":true,"on":"r==0"}
-  heatmap은 행렬·확률·주의 가중치. r·c는 행·열 번호, 고정 값이면 value 대신 data:[[1,2,3],[4,5,6]].
+  heatmap은 행렬·확률·주의 가중치. r·c는 행·열 번호라서 heatmap을 쓰면 r·c라는 id를 만들지 않는다. 고정 값이면 value 대신 data:[[1,2,3],[4,5,6]].
   {"type":"scene","w":400,"h":200,"shapes":[{"shape":"rect","x":"20+k*50","y":80,"w":40,"h":40,"label":"@{k}","repeat":"n","as":"k","on":"k==s"},{"shape":"line","x1":200,"y1":20,"x2":"200+120*sin(a/10*sin(t*2))","y2":"20+120*cos(a/10*sin(t*2))","width":2},{"shape":"circle","x":"px","y":150,"r":10,"fill":true,"drag":true},{"shape":"curve","points":[[20,190],[120,150],[220,190]],"dash":true},{"shape":"text","x":10,"y":195,"text":"..."}]}
   scene은 다른 보기로 안 되는 그림(장치, 배치, 운동, 메모리 구조)을 도형으로 그린다. 왼쪽 위가 0, 아래로 y 증가. 도형 rect circle line poly curve text, tone은 ink muted primary tag, width, dash, fill, opacity. repeat는 개수만큼 반복하고 as 이름이 0부터 늘어난다. 도형은 40개, 반복을 펼쳐 200개 이하로.
 - text·table·timeline·guide·predict의 글에서 $..$ 안은 수식으로 그려진다. 수식 안의 { }는 LaTeX 그대로이고 값은 @{식}으로 넣는다.

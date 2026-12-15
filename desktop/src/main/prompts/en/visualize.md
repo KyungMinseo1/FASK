@@ -6,15 +6,15 @@ When the user would understand a concept faster by changing values themselves, t
 
 Format: one JSON object, no comments or trailing commas, labels in the conversation's language.
 {"v":1,"title":"...","controls":[...],"derived":{"name":"expr"},"views":[...],"guide":[...]}
-- controls (0-8, ids start with a lowercase English letter; x i r c e pi and function names are not allowed):
+- controls (0-8, ids start with a lowercase English letter; function names are not allowed):
   {"id":"a","type":"slider","label":"...","min":0,"max":10,"step":0.5,"value":2,"unit":"s"}
   {"id":"on","type":"toggle","label":"...","value":false}
   {"id":"mode","type":"choice","label":"...","options":[{"value":"tcp","label":"TCP"},{"value":"udp","label":"UDP"}],"value":"tcp"}
   {"id":"s","type":"steps","label":"Step","count":3,"labels":["...","...","..."]}
 - Expressions: numbers, 'strings', true/false, control ids, derived names, + - * / % ^, comparisons, && || !, cond ? a : b, sin cos tan sqrt abs exp ln log min max floor ceil round clamp pow, pi e.
-- Derived names follow the same rule as ids. A derived expression cannot use x (x exists only inside plot functions).
+- Derived names follow the same rule as ids. x is the horizontal variable inside plot functions and i the cell index inside cells "on", so avoid those ids when you use those views; a derived expression cannot use x.
 - @{expr} inside text is replaced with the current value. Any other { } and $ show as written.
-- views (1-4). "show":"expr" shows a view only while true; an item's "on":"expr" highlights it while true.
+- views: 1-4 (five or more and the visualization will not open). "show":"expr" shows a view only while true; an item's "on":"expr" highlights it while true.
   {"type":"diagram","layout":"flow","direction":"LR","nodes":[{"id":"n1","label":"..."},{"id":"n2","label":"..."}],"edges":[{"from":"n1","to":"n2","label":"..."}]}
   {"type":"cells","frames":[[5,3,8],[3,5,8],[3,5,8]],"frame":"s","on":"i==s","pointers":[{"label":"i","at":"s"}]}
   {"type":"plot","x":[-5,5],"y":[-5,5],"functions":[{"expr":"a*x^2","label":"..."}],"points":[{"x":"p","y":"a*p^2","drag":true}]}

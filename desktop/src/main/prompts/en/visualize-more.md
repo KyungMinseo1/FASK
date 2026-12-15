@@ -6,7 +6,7 @@ Also available:
 - plot functions and segments take width 1-6 and dash:true.
   {"type":"timeline","events":[{"time":"1789","label":"...","detail":"...","on":"s==0"}]}
   {"type":"heatmap","rows":["A","B"],"cols":["x","y","z"],"value":"r*a+c","labels":true,"on":"r==0"}
-  heatmap shows matrices, probabilities, attention weights. r and c are the row and column index; for fixed values use data:[[1,2,3],[4,5,6]] instead of value.
+  heatmap shows matrices, probabilities, attention weights. r and c are the row and column index, so do not make ids r or c when you use a heatmap; for fixed values use data:[[1,2,3],[4,5,6]] instead of value.
   {"type":"scene","w":400,"h":200,"shapes":[{"shape":"rect","x":"20+k*50","y":80,"w":40,"h":40,"label":"@{k}","repeat":"n","as":"k","on":"k==s"},{"shape":"line","x1":200,"y1":20,"x2":"200+120*sin(a/10*sin(t*2))","y2":"20+120*cos(a/10*sin(t*2))","width":2},{"shape":"circle","x":"px","y":150,"r":10,"fill":true,"drag":true},{"shape":"curve","points":[[20,190],[120,150],[220,190]],"dash":true},{"shape":"text","x":10,"y":195,"text":"..."}]}
   scene draws with shapes what no other view can (devices, layouts, motion, memory structures). The origin is the top left and y grows downward. Shapes: rect circle line poly curve text; tone is ink muted primary tag; width, dash, fill, opacity. repeat repeats a shape that many times while the `as` name counts up from 0. At most 40 shapes, and 200 after unrolling repeats.
 - In text, table, timeline, guide and predict, text inside $..$ is typeset as math. { } inside math stay LaTeX; insert values with @{expr}.

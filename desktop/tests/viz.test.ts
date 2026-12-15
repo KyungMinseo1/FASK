@@ -62,6 +62,27 @@ const slider = (id: string, min = 0, max = 10, value = 2, step = 1) => ({
 })
 const text = (t = '값 @{a*3}') => ({ type: 'text', text: t })
 
+test('controls may use x, i, r, c, e and pi unless a view uses that name as its own variable', () => {
+  const natural = parse({
+    v: 1,
+    title: 't',
+    controls: [slider('c', 0, 10, 3), slider('e', 0, 10, 2), slider('r', 0, 10, 4)],
+    derived: { y: 'c+e*r' },
+    views: [text('@{y} @{pi > 3}')]
+  })
+  assert.equal(computeEnv(natural, defaultValues(natural)).y, 11)
+  const views = (control: string, view: object) =>
+    parse({ v: 1, title: 't', controls: [slider(control)], views: [view, text('@{' + control + '}')] }).views[0]
+  const clash = views('r', { type: 'heatmap', rows: ['A'], cols: ['B'], value: 'r+c' })
+  assert.equal(clash.type, 'invalid')
+  assert.match(clash.type === 'invalid' ? clash.error : '', /행 번호 이름과 겹칩니다: r/)
+  assert.equal(views('x', { type: 'plot', x: [-5, 5], y: [-5, 5], functions: [{ expr: 'x' }] }).type, 'invalid')
+  assert.equal(views('x', { type: 'plot', x: [-5, 5], y: [-5, 5], points: [{ x: 'x', y: '0' }] }).type, 'plot')
+  assert.equal(views('i', { type: 'cells', frames: [[1, 2]] }).type, 'cells')
+  assert.equal(views('i', { type: 'cells', frames: [[1, 2]], on: 'i==0' }).type, 'invalid')
+  assert.match(failure({ v: 1, title: 't', controls: [slider('sin')], views: [text()] }), /예약된 이름: sin/)
+})
+
 test('string concatenation cannot grow past a cap or throw while computing derived values', () => {
   const doubling = (from: string) => Array(100).fill(from).join('+')
   const spec = parse({

@@ -333,8 +333,8 @@ export interface ParseCtx {
   names: ReadonlySet<string>
   /** Slider ids: the axes a drag may move. */
   sliders: ReadonlySet<string>
-  /** Names with extra locals, cached per local set. */
-  scope: (...locals: string[]) => ReadonlySet<string>
+  /** Names plus a view's locals, cached per local set; fails where a local would hide a control or derived name. */
+  scope: (path: string, ...locals: string[]) => ReadonlySet<string>
 }
 
 function expr(raw: unknown, path: string, allowed: ReadonlySet<string>): Compiled {
@@ -371,8 +371,10 @@ function optionalTemplate(
 const nodesOf = (...items: ({ nodes: number } | undefined)[]): number =>
   items.reduce((s, x) => s + (x?.nodes ?? 0), 0)
 
+const LOCAL_MEANING: Record<string, string> = { x: '가로축 값', i: '칸 번호', r: '행 번호', c: '열 번호' }
+
 function parsePlot(raw: Raw, path: string, ctx: ParseCtx): PlotView {
-  const withX = ctx.scope('x')
+  const withX = raw.functions === undefined ? ctx.names : ctx.scope(`${path}.functions`, 'x')
   const functions = optionalList(raw.functions, `${path}.functions`, 4).map((f, i) => {
     const p = `${path}.functions[${i}]`
     const o = object(f, p)
@@ -495,7 +497,7 @@ function parseCells(raw: Raw, path: string, ctx: ParseCtx): CellsView {
     type: 'cells',
     frames,
     frame: raw.frame === undefined ? undefined : numberExpr(raw.frame, `${path}.frame`, ctx.names),
-    on: optionalExpr(raw.on, `${path}.on`, ctx.scope('i')),
+    on: raw.on === undefined ? undefined : expr(raw.on, `${path}.on`, ctx.scope(`${path}.on`, 'i')),
     pointers: optionalList(raw.pointers, `${path}.pointers`, 4).map((pt, i) => {
       const p = `${path}.pointers[${i}]`
       const o = object(pt, p)
@@ -570,7 +572,7 @@ function parseHeatmap(raw: Raw, path: string, ctx: ParseCtx): HeatmapView {
   const cols = list(raw.cols, `${path}.cols`, 1, 16).map((c, i) => text(c, `${path}.cols[${i}]`, 0, 24))
   if ((raw.data === undefined) === (raw.value === undefined))
     fail(path, 'data와 value 중 정확히 하나만 있어야 합니다')
-  const rc = ctx.scope('r', 'c')
+  const rc = ctx.scope(path, 'r', 'c')
   const data =
     raw.data === undefined
       ? undefined
@@ -603,7 +605,7 @@ function parseShape(raw: unknown, path: string, ctx: ParseCtx): SceneShape {
   const as = o.as === undefined ? 'k' : text(o.as, `${path}.as`)
   if (!VIZ_ID.test(as) || RESERVED_NAMES.has(as)) fail(`${path}.as`, `쓸 수 없는 이름: ${as}`)
   const repeat = o.repeat === undefined ? undefined : numberExpr(o.repeat, `${path}.repeat`, ctx.names)
-  const names = repeat ? ctx.scope(as) : ctx.names
+  const names = repeat ? ctx.scope(`${path}.as`, as) : ctx.names
   const tone = o.tone ?? 'ink'
   if (!TONES.includes(tone as SceneTone)) fail(`${path}.tone`, 'ink, muted, primary, tag 중 하나여야 합니다')
   const base: ShapeBase = {
@@ -872,8 +874,7 @@ function parseRoot(source: string): VizSpec {
   const names = new Set<string>()
   const claim = (name: string, path: string): void => {
     if (!VIZ_ID.test(name)) fail(path, `쓸 수 없는 이름: ${name}`)
-    if (RESERVED_NAMES.has(name) || ['x', 'i', 'r', 'c'].includes(name))
-      fail(path, `예약된 이름: ${name}`)
+    if (RESERVED_NAMES.has(name)) fail(path, `예약된 이름: ${name}`)
     if (names.has(name)) fail(path, `중복된 이름: ${name}`)
     names.add(name)
   }
@@ -896,7 +897,10 @@ function parseRoot(source: string): VizSpec {
   const ctx: ParseCtx = {
     names,
     sliders: new Set(controls.filter((c) => c.type === 'slider').map((c) => c.id)),
-    scope: (...locals) => {
+    scope: (path, ...locals) => {
+      const taken = locals.find((l) => names.has(l))
+      if (taken !== undefined)
+        fail(path, `이 보기에서 ${LOCAL_MEANING[taken] ?? '반복 번호'} 이름과 겹칩니다: ${taken}`)
       const key = locals.join(',')
       let set = scopes.get(key)
       if (!set) scopes.set(key, (set = new Set([...names, ...locals])))

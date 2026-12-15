@@ -6,15 +6,15 @@
 
 형식: JSON 하나, 주석·끝 쉼표 금지, 라벨은 대화 언어.
 {"v":1,"title":"...","controls":[...],"derived":{"name":"식"},"views":[...],"guide":[...]}
-- controls(0~8, id는 영문 소문자로 시작, x i r c e pi와 함수 이름은 쓸 수 없음):
+- controls(0~8, id는 영문 소문자로 시작, 함수 이름은 쓸 수 없음):
   {"id":"a","type":"slider","label":"...","min":0,"max":10,"step":0.5,"value":2,"unit":"초"}
   {"id":"on","type":"toggle","label":"...","value":false}
   {"id":"mode","type":"choice","label":"...","options":[{"value":"tcp","label":"TCP"},{"value":"udp","label":"UDP"}],"value":"tcp"}
   {"id":"s","type":"steps","label":"단계","count":3,"labels":["...","...","..."]}
 - 식: 숫자, '문자열', true/false, control id, derived 이름, + - * / % ^, 비교, && || !, 조건 ? 값 : 값, sin cos tan sqrt abs exp ln log min max floor ceil round clamp pow, pi e.
-- derived 이름도 id와 같은 규칙이다. derived 식에는 x를 쓸 수 없다(x는 plot 함수 안에서만 쓴다).
+- derived 이름도 id와 같은 규칙이다. x는 plot 함수의 가로축, i는 cells on의 칸 번호라서 그 보기를 쓰면 같은 이름의 id를 만들지 않고, derived 식에는 x를 쓸 수 없다.
 - 글자 속 @{식}은 현재 값으로 바뀐다. 그 밖의 { } 와 $ 는 글자 그대로 보인다.
-- views(1~4). "show":"식"이면 참일 때만 보이고, 항목의 "on":"식"이 참이면 강조된다.
+- views는 1~4개다(5개 이상이면 시각화가 열리지 않는다). "show":"식"이면 참일 때만 보이고, 항목의 "on":"식"이 참이면 강조된다.
   {"type":"diagram","layout":"flow","direction":"LR","nodes":[{"id":"n1","label":"..."},{"id":"n2","label":"..."}],"edges":[{"from":"n1","to":"n2","label":"..."}]}
   {"type":"cells","frames":[[5,3,8],[3,5,8],[3,5,8]],"frame":"s","on":"i==s","pointers":[{"label":"i","at":"s"}]}
   {"type":"plot","x":[-5,5],"y":[-5,5],"functions":[{"expr":"a*x^2","label":"..."}],"points":[{"x":"p","y":"a*p^2","drag":true}]}

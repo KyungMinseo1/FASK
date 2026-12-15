@@ -64,13 +64,8 @@ const FUNCTIONS: Record<string, { min: number; max: number; fn: Fn }> = {
 }
 const CONSTANTS: Record<string, number> = { pi: Math.PI, e: Math.E }
 
-/** Names a control, derived value or local variable may not take. */
-export const RESERVED_NAMES: ReadonlySet<string> = new Set([
-  ...Object.keys(FUNCTIONS),
-  ...Object.keys(CONSTANTS),
-  'true',
-  'false'
-])
+/** Names a control, derived value or local variable may not take. A name may shadow a constant (`e`, `pi`). */
+export const RESERVED_NAMES: ReadonlySet<string> = new Set([...Object.keys(FUNCTIONS), 'true', 'false'])
 
 type Token =
   | { kind: 'num'; value: number }
@@ -302,12 +297,13 @@ export function compileExpr(source: string, allowed: ReadonlySet<string>): Compi
     }
     if (name === 'true') return node(() => true, 1)
     if (name === 'false') return node(() => false, 1)
+    if (FUNCTIONS[name]) throw new VizExprError(`알 수 없는 이름: ${name}`)
+    if (allowed.has(name)) return node((env) => (Object.hasOwn(env, name) ? env[name] : NaN), 1)
     if (Object.hasOwn(CONSTANTS, name)) {
       const v = CONSTANTS[name]
       return node(() => v, 1)
     }
-    if (FUNCTIONS[name] || !allowed.has(name)) throw new VizExprError(`알 수 없는 이름: ${name}`)
-    return node((env) => (Object.hasOwn(env, name) ? env[name] : NaN), 1)
+    throw new VizExprError(`알 수 없는 이름: ${name}`)
   }
 
   const root = ternary()
