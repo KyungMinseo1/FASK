@@ -32,6 +32,7 @@ const regexes = (c: Record<string, unknown>): string[] => {
     case 'order':
       return c.terms as string[]
     case 'final-sorted':
+    case 'final-partitioned':
       return []
     default:
       throw new Error(`unknown check kind ${String(c.kind)}`)

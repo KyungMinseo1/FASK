@@ -6,12 +6,13 @@ When the user would understand a concept faster by changing values themselves, t
 
 Format: one JSON object, no comments or trailing commas, labels in the conversation's language.
 {"v":1,"title":"...","controls":[...],"derived":{"name":"expr"},"views":[...],"guide":[...]}
-- controls (0-8, ids start with a lowercase English letter):
+- controls (0-8, ids start with a lowercase English letter; x i r c e pi and function names are not allowed):
   {"id":"a","type":"slider","label":"...","min":0,"max":10,"step":0.5,"value":2,"unit":"s"}
   {"id":"on","type":"toggle","label":"...","value":false}
   {"id":"mode","type":"choice","label":"...","options":[{"value":"tcp","label":"TCP"},{"value":"udp","label":"UDP"}],"value":"tcp"}
   {"id":"s","type":"steps","label":"Step","count":3,"labels":["...","...","..."]}
 - Expressions: numbers, 'strings', true/false, control ids, derived names, + - * / % ^, comparisons, && || !, cond ? a : b, sin cos tan sqrt abs exp ln log min max floor ceil round clamp pow, pi e.
+- Derived names follow the same rule as ids. A derived expression cannot use x (x exists only inside plot functions).
 - @{expr} inside text is replaced with the current value. Any other { } and $ show as written.
 - views (1-4). "show":"expr" shows a view only while true; an item's "on":"expr" highlights it while true.
   {"type":"diagram","layout":"flow","direction":"LR","nodes":[{"id":"n1","label":"..."},{"id":"n2","label":"..."}],"edges":[{"from":"n1","to":"n2","label":"..."}]}

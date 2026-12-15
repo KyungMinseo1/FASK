@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { answerHead, type PromptLanguage, type VisualMode } from '../../src/main/prompts'
 import { streamChat } from '../../src/main/local-api'
-import { findVizBlocks } from '../../src/shared/viz-source'
+import { findVizBlocks, stripViz } from '../../src/shared/viz-source'
 import { computeEnv, defaultValues, parseViz } from '../../src/renderer/src/personal/viz/spec'
 import {
   inspectViz,
@@ -589,7 +589,8 @@ function metricsFor(items: Item[], render: boolean): Metric[] {
     out.push(metric(`미확정률(${f})`, unit(judged, (i) => field(f)(i) === 'unresolved'), null))
   }
   if (render) {
-    const rendered = withBlock.filter((i) => i.render)
+    // The engine's share only: a block the model got wrong already counts against the spec metrics.
+    const rendered = withBlock.filter((i) => i.render && i.schemaValid && i.viewsOk === i.views)
     out.push(metric('렌더 성공률', unit(rendered, (i) => i.render!.renderOk), { op: '>=', value: 0.98 }))
   }
   return out
@@ -946,6 +947,7 @@ async function evaluate(
           id: item.id,
           question: data.question,
           rubric: data.rubric ?? null,
+          answer: stripViz(item.answer),
           spec: blockSource(item.answer),
           trace: item.inspection!.trace
         })

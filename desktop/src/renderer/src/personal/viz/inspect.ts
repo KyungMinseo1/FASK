@@ -26,7 +26,7 @@ import { snapSlider } from './state'
 export interface VizInspection {
   /** Per view at the default values: elements drawn inside the view frame. */
   views: { type: string; drawn: number }[]
-  /** Every view draws at least one in-frame element at the default values. */
+  /** At the default values some view is shown, and every shown view draws an in-frame element. */
   renderable: boolean
   /** Settings (of all tried) where some view that `show` allows draws nothing in frame. */
   emptySettings: number
@@ -268,6 +268,8 @@ export function inspectViz(spec: VizSpec, traceChars: number): VizInspection {
     type: v.type === 'unsupported' ? v.name : v.type,
     drawn: drawnCount(v, base.env, onError)
   }))
+  // A view hidden by `show` at the defaults (e.g. the other option's diagram) is not a defect.
+  const shown = spec.views.map((v) => viewVisible(v, base.env, onError))
   const deadControls: string[] = []
   const internalOnly: string[] = []
   for (const c of spec.controls) {
@@ -285,7 +287,7 @@ export function inspectViz(spec: VizSpec, traceChars: number): VizInspection {
   )
   return {
     views,
-    renderable: views.every((v) => v.drawn > 0),
+    renderable: shown.some(Boolean) && views.every((v, i) => !shown[i] || v.drawn > 0),
     emptySettings: results.filter((r) => r.empty).length,
     deadControls,
     internalOnly,
@@ -344,6 +346,7 @@ export type VizCheck =
   | { kind: 'monotone'; control: string; output: string; direction: 'up' | 'down' }
   | { kind: 'value'; control: string; at: number; output: string; expect: number; tol: number }
   | { kind: 'final-sorted' }
+  | { kind: 'final-partitioned' }
   | { kind: 'order'; terms: string[] }
 export type CheckResult = 'pass' | 'fail' | 'unmapped'
 
@@ -378,22 +381,16 @@ export function runCheck(spec: VizSpec, check: VizCheck): CheckResult {
       if (v === undefined) return 'unmapped'
       return Math.abs(v - check.expect) <= check.tol * Math.abs(check.expect) ? 'pass' : 'fail'
     }
-    case 'final-sorted': {
-      const view = spec.views.find((v) => v.type === 'cells')
-      if (!view || view.type !== 'cells') return 'unmapped'
-      let cells: string[]
-      if (view.frame) {
-        const values = { ...defaults }
-        for (const c of spec.controls) if (c.type === 'steps') values[c.id] = c.count - 1
-        cells = cellsGeometry(view, computeEnv(spec, values)).cells.map((c) => c.text)
-      } else {
-        const env = computeEnv(spec, defaults)
-        const last = view.frames.at(-1)!
-        cells = last.map((c) => (typeof c === 'number' ? String(c) : c.plain(env)))
-      }
-      const nums = cells.map(Number)
-      if (!cells.length || nums.some((n, i) => !cells[i].trim() || !Number.isFinite(n))) return 'fail'
-      return nums.every((n, i) => i === 0 || nums[i - 1] <= n) ? 'pass' : 'fail'
+    case 'final-sorted':
+    case 'final-partitioned': {
+      const nums = finalCells(spec, defaults)
+      if (!nums) return 'unmapped'
+      if (!nums.length || nums.some((n) => !Number.isFinite(n))) return 'fail'
+      if (check.kind === 'final-sorted') return nums.every((n, i) => i === 0 || nums[i - 1] <= n) ? 'pass' : 'fail'
+      // Some pivot has nothing larger on its left and nothing smaller on its right.
+      return nums.some((p, k) => nums.every((n, i) => (i < k ? n <= p : i > k ? n >= p : true)))
+        ? 'pass'
+        : 'fail'
     }
     case 'order': {
       const env = computeEnv(spec, defaults)
@@ -416,4 +413,20 @@ export function runCheck(spec: VizSpec, check: VizCheck): CheckResult {
       return lists.some(ordered) ? 'pass' : 'fail'
     }
   }
+}
+
+/** Numbers in the first cells view's last frame (steps at their end); NaN for a non-numeric cell. */
+function finalCells(spec: VizSpec, defaults: Record<string, VizValue>): number[] | undefined {
+  const view = spec.views.find((v) => v.type === 'cells')
+  if (!view || view.type !== 'cells') return undefined
+  let cells: string[]
+  if (view.frame) {
+    const values = { ...defaults }
+    for (const c of spec.controls) if (c.type === 'steps') values[c.id] = c.count - 1
+    cells = cellsGeometry(view, computeEnv(spec, values)).cells.map((c) => c.text)
+  } else {
+    const env = computeEnv(spec, defaults)
+    cells = view.frames.at(-1)!.map((c) => (typeof c === 'number' ? String(c) : c.plain(env)))
+  }
+  return cells.map((c) => (c.trim() ? Number(c) : NaN))
 }

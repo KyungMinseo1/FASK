@@ -478,6 +478,14 @@ test('inspectViz finds dead, empty and broken settings, and keeps the trace boun
   const plot = (extra: object) => ({ type: 'plot', x: [-5, 5], y: [-5, 5], ...extra })
   assert.equal(inspectViz(parse({ v: 1, title: 't', views: [plot({ functions: [{ expr: '1/0' }] })] }), 12000).renderable, false)
   assert.equal(inspectViz(parse({ v: 1, title: 't', views: [plot({ points: [{ x: '100', y: '0' }] })] }), 12000).renderable, false)
+  const alternatives = parse({
+    v: 1,
+    title: 't',
+    controls: [{ id: 'mode', type: 'choice', label: 'm', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], value: 'a' }],
+    views: [text('A @{mode}'), { ...text('B'), show: "mode=='b'" }]
+  })
+  assert.equal(inspectViz(alternatives, 12000).renderable, true)
+  assert.equal(inspectViz(parse({ v: 1, title: 't', views: [{ ...text('A'), show: 'false' }] }), 12000).renderable, false)
 
   const combo = inspectViz(
     parse({
@@ -536,6 +544,8 @@ test('observables and programmatic checks read what the learner sees', () => {
     })
   assert.equal(runCheck(sorting([1, 2, 3]), { kind: 'final-sorted' }), 'pass')
   assert.equal(runCheck(sorting([2, 1, 3]), { kind: 'final-sorted' }), 'fail')
+  assert.equal(runCheck(sorting([2, 1, 3, 7, 5]), { kind: 'final-partitioned' }), 'pass')
+  assert.equal(runCheck(sorting([3, 1, 2]), { kind: 'final-partitioned' }), 'fail')
 
   const handshake = (labels: string[]) =>
     parse({ v: 1, title: 't', controls: [{ id: 's', type: 'steps', label: '단계', count: 3, labels }], views: [text('@{s}')] })
