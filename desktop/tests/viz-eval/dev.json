@@ -323,9 +323,9 @@
       {
         "kind": "order",
         "terms": [
-          "SYN(?!\\s*[-–‑/+,]?\\s*ACK)",
-          "SYN\\s*[-–‑/+,]?\\s*ACK",
-          "(?<!SYN\\s*[-–‑/+,]?\\s*)ACK"
+          "SYN(?!\\s*(?:[-–‑/+,&]|과|및|and)?\\s*ACK)",
+          "SYN\\s*(?:[-–‑/+,&]|과|및|and)?\\s*ACK",
+          "(?<!SYN\\s*(?:[-–‑/+,&]|과|및|and)?\\s*)ACK"
         ]
       }
     ]
@@ -665,7 +665,7 @@
       {
         "kind": "monotone",
         "control": "고령|65",
-        "output": "부양비",
+        "output": "노년\\s*부양비|old-age",
         "direction": "up"
       }
     ]
