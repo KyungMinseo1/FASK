@@ -323,9 +323,9 @@
       {
         "kind": "order",
         "terms": [
-          "SYN(?!\\s*[-/+,]?\\s*ACK)",
-          "SYN\\s*[-/+,]?\\s*ACK",
-          "(?<!SYN\\s*[-/+,]?\\s*)ACK"
+          "SYN(?!\\s*[-–‑/+,]?\\s*ACK)",
+          "SYN\\s*[-–‑/+,]?\\s*ACK",
+          "(?<!SYN\\s*[-–‑/+,]?\\s*)ACK"
         ]
       }
     ]
@@ -405,7 +405,7 @@
     "checks": [
       {
         "kind": "monotone",
-        "control": "적중|hit",
+        "control": "적중\\s*(률|비율)|hit\\s*(rate|ratio)",
         "output": "평균|접근 시간|AMAT",
         "direction": "down"
       }
@@ -563,7 +563,7 @@
     "checks": [
       {
         "kind": "monotone",
-        "control": "기간|년|t\\b",
+        "control": "기간|년|연수|시간|t\\b",
         "output": "복리",
         "direction": "up"
       }
