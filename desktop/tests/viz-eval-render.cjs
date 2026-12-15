@@ -17,11 +17,14 @@ const consoleErrors = []
 const HELPERS = `(()=>{if(window.__viz)return;
 const setValue=(el,v)=>{const proto=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}))};
 const frame=()=>new Promise((r)=>requestAnimationFrame(()=>r()));
-const area=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+// A horizontal or vertical line has a zero-area box, so a touching edge counts as overlap.
+const overlaps=(a,b)=>a.width+a.height>0&&Math.min(a.right,b.right)>=Math.max(a.left,b.left)&&Math.min(a.bottom,b.bottom)>=Math.max(a.top,b.top);
+// The view's own drawing, not an SVG that KaTeX draws inside a formula (e.g. a square root).
+const plotSvg=(v)=>[...v.querySelectorAll('svg')].find((s)=>!s.closest('.katex'));
 const root=()=>document.querySelector('.question-detail .viz');
 window.__viz={
   setValue,
-  visibleOk(){const r=root();if(!r)return false;return [...r.querySelectorAll('.viz-view')].every((v)=>{const svg=v.querySelector('svg');if(svg){const box=svg.getBoundingClientRect();return [...v.querySelectorAll('.viz-data')].some((d)=>area(d.getBoundingClientRect(),box)>0)}return v.innerText.trim().length>0})},
+  visibleOk(){const r=root();if(!r)return false;return [...r.querySelectorAll('.viz-view')].every((v)=>{const svg=plotSvg(v);if(svg){const box=svg.getBoundingClientRect();return [...v.querySelectorAll('.viz-data')].some((d)=>overlaps(d.getBoundingClientRect(),box))}return v.innerText.trim().length>0})},
   viewErrors(){return document.querySelectorAll('.question-detail .viz-view-error').length},
   controls(){const r=root();return r?[...r.querySelectorAll('[data-control-type]')].map((c)=>c.dataset.controlType):[]},
   async operate(index,measure){

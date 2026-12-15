@@ -854,9 +854,12 @@ async function evaluate(
   const entries = await Promise.all(tasks.map((t) => generate(t, t.item.id, t.item.question, t.run, 'generation')))
   const items = entries.map((e) => analyze(e, byId.get(e.id)!, options.traceChars))
 
-  // Real render in Electron, cached by build.
+  // Real render in Electron, cached by build and by the checking script.
   if (options.render) {
-    const buildHash = sha(readFileSync(join(DESKTOP_DIR, 'out', 'renderer', 'index.html'), 'utf8'))
+    const buildHash = sha(
+      readFileSync(join(DESKTOP_DIR, 'out', 'renderer', 'index.html'), 'utf8') +
+        readFileSync(join(DESKTOP_DIR, 'tests', 'viz-eval-render.cjs'), 'utf8')
+    )
     const pending = items.filter((i) => i.hasBlock && renderCache.get(i.key)?.buildHash !== buildHash)
     if (pending.length) {
       console.log(`화면 검사 ${pending.length}개…`)

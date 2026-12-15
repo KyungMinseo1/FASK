@@ -495,6 +495,18 @@ test('inspectViz finds dead, empty and broken settings, and keeps the trace boun
     12000
   )
   assert.deepEqual([internal.deadControls, internal.internalOnly], [['b'], ['b']])
+  const highlight = inspectViz(
+    parse({
+      v: 1,
+      title: 't',
+      controls: [{ id: 's', type: 'steps', label: '단계', count: 2 }],
+      views: [{ type: 'table', columns: ['단계'], rows: [{ cells: ['하나'], on: 's==0' }, { cells: ['둘'], on: 's==1' }] }]
+    }),
+    12000
+  )
+  assert.deepEqual(highlight.deadControls, [])
+  const highlighted = highlight.trace.map((t) => (t.views[0] as { on: number[] }).on)
+  assert.deepEqual([highlighted[0], highlighted.at(-1)], [[0], [1]])
 
   const plot = (extra: object) => ({ type: 'plot', x: [-5, 5], y: [-5, 5], ...extra })
   assert.equal(inspectViz(parse({ v: 1, title: 't', views: [plot({ functions: [{ expr: '1/0' }] })] }), 12000).renderable, false)

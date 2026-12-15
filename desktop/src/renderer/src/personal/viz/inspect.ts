@@ -170,18 +170,29 @@ function summary(view: ParsedView, env: Env, onError: () => void): unknown {
         pointers: g.pointers
       }
     }
-    case 'bars':
-      return { type: 'bars', items: barsGeometry(view, env, onError).items.map((it) => [it.label, it.value]) }
+    case 'bars': {
+      const items = barsGeometry(view, env, onError).items
+      return {
+        type: 'bars',
+        items: items.map((it) => [it.label, it.value]),
+        on: items.flatMap((it, i) => (it.on ? [i] : []))
+      }
+    }
     case 'diagram': {
       const s = diagramState(view, env, onError)
       return {
         type: 'diagram',
         nodes: s.nodes.filter((n) => n.visible).map((n) => n.label),
-        on: s.nodes.filter((n) => n.visible && n.on).map((n) => n.label)
+        on: s.nodes.filter((n) => n.visible && n.on).map((n) => n.label),
+        edgesOn: s.edges
+          .filter((e) => e.visible && e.on)
+          .map((e) => `${view.edges[e.index].from}→${view.edges[e.index].to}`)
       }
     }
-    case 'table':
-      return { type: 'table', rows: tableRows(view, env, onError).map((r) => r.cells) }
+    case 'table': {
+      const rows = tableRows(view, env, onError)
+      return { type: 'table', rows: rows.map((r) => r.cells), on: rows.flatMap((r, i) => (r.on ? [i] : [])) }
+    }
     case 'text':
       return { type: 'text', text: view.text.plain(env) }
     case 'timeline':
@@ -190,7 +201,8 @@ function summary(view: ParsedView, env: Env, onError: () => void): unknown {
       const g = heatmapGeometry(view, env, onError)
       return {
         type: 'heatmap',
-        values: view.rows.map((_, r) => g.cells.filter((c) => c.r === r).map((c) => c.value))
+        values: view.rows.map((_, r) => g.cells.filter((c) => c.r === r).map((c) => c.value)),
+        on: g.cells.filter((c) => c.on).map((c) => [c.r, c.c])
       }
     }
     case 'scene':
