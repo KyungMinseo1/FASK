@@ -555,6 +555,15 @@ test('observables and programmatic checks read what the learner sees', () => {
     runCheck(pendulum, { kind: 'value', control: '길이|L\\b', at: 1, output: '주기', expect: 2.006, tol: 0.05 }),
     'pass'
   )
+  const formula = parse({
+    v: 1,
+    title: 't',
+    controls: [{ id: 'l', type: 'slider', label: '진자의 길이', min: 0.5, max: 2, step: 0.5, value: 1 }],
+    views: [{ type: 'text', text: '현재 주기: $T=2\\pi\\sqrt{L/g}=@{2*pi*sqrt(l/9.81)}$초' }]
+  })
+  const read = observables(formula, computeEnv(formula, defaultValues(formula)))
+  assert.ok(Math.abs(read.find((o) => /T\b/.test(o.label))!.value - 2.01) < 0.01, JSON.stringify(read))
+  assert.equal(runCheck(formula, { kind: 'monotone', control: '길이', output: '주기|T\\b', direction: 'up' }), 'pass')
 
   const sorting = (last: number[]) =>
     parse({

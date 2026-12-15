@@ -300,6 +300,17 @@ export function inspectViz(spec: VizSpec, traceChars: number): VizInspection {
 const NUMBER = /-?\d+(?:\.\d+)?/
 const LABELED = /([^\d\-:=]{1,20})[:=]\s*(-?\d+(?:\.\d+)?)/g
 
+/**
+ * A formula reads as its left side equal to its final value: `T=2\pi\sqrt{L/g}=2.01` → `T=2.01`.
+ * Read as written, the `2` of `2\pi` would pass for the value of T.
+ */
+function readableMath(latex: string): string {
+  const parts = latex.split('=')
+  if (parts.length < 2) return latex
+  const lhs = parts[0].replace(/\\[a-zA-Z]+/g, '').replace(/[{}\\^_]/g, '').trim()
+  return ` ${lhs}=${parts.at(-1)!.trim()} `
+}
+
 /** Labeled numbers a learner can read at `env` (for programmatic checks). */
 export function observables(spec: VizSpec, env: Env): { label: string; value: number }[] {
   const out: { label: string; value: number }[] = []
@@ -321,7 +332,7 @@ export function observables(spec: VizSpec, env: Env): { label: string; value: nu
         }
         break
       case 'text':
-        labeled(view.text.plain(env))
+        labeled(view.text.segments.map((s) => (s.math ? readableMath(s.render(env)) : s.render(env))).join(''))
         break
       case 'cells':
         for (const cell of cellsGeometry(view, env, ignore).cells) labeled(cell.text)
