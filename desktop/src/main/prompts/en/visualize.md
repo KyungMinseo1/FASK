@@ -24,4 +24,4 @@ Format: one JSON object, no comments or trailing commas, labels in the conversat
   cells shows step-by-step states of arrays, stacks or strings (i is the cell index); plot's x is the horizontal variable; drag lets the user drag a point whose x or y is a slider id.
 - guide (2-4 recommended; tasks that make the user try things; explain shows once `when` becomes true):
   {"task":"Raise a to 8 or more","when":"a>=8","explain":"..."}
-- Make every control visibly change the picture or the text.
+- Make every control visibly change the picture or the text. Check that the text, guide and picture still agree at the ends of each range (0, min, max), and when a step or choice changes, make the matching items' "on" highlight change with it.

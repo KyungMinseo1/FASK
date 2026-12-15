@@ -21,7 +21,7 @@ const MOCK_WORDS = ['오타', '약자', '번역', '수도', '끓는점', '행성
 const WITH_CHECKS = [
   'dev-phys-01', 'dev-algo-01', 'dev-sys-01', 'dev-sys-02', 'dev-sys-04', 'dev-bio-02',
   'dev-econ-01', 'dev-econ-02', 'dev-econ-04', 'dev-soc-02',
-  'holdout-algo-01', 'holdout-sys-01', 'holdout-bio-01', 'holdout-bio-02', 'holdout-econ-02'
+  'holdout-phys-01', 'holdout-algo-01', 'holdout-sys-02', 'holdout-bio-01', 'holdout-econ-01', 'holdout-soc-04'
 ]
 
 const regexes = (c: Record<string, unknown>): string[] => {
