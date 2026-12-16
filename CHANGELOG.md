@@ -4,9 +4,20 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
-## 🚀 FASK v{{version}} "Ink First" is here!
+## [1.3.5] - 2026-12-16
 
-Screenshots are sent only when you mean to: the screen capture option now follows your pen marks instead of staying on.
+## 🚀 FASK v1.3.5 "Hands On" is here!
+
+Answers you can play with: when a picture helps, FASK now puts an interactive visualization right in the answer, with sliders, toggles and step-by-step controls, guided tasks and a "predict before you reveal" question. Your progress is saved with the answer on your PC and phone.
+
+### ✨ Added
+- **Interactive visualizations in answers**: plots, diagrams, cells, bars, tables, timelines, heatmaps and scenes that change as you move sliders, flip toggles, pick choices, step through or run a timer. Some points and shapes can be dragged directly, and math labels render as formulas. Visualizations are drawn by FASK's built-in components; no code from the model ever runs. If one part is broken, only that part shows an error and the rest keeps working.
+- **Ask for one when you want it**: turn on **Visualize** in the question box, or press **Show as visualization** under an answer, to always get a visualization. The new setting **Add an interactive visualization to answers when it helps** (on by default) lets FASK add one on its own only when it is useful.
+- **Progress follows you**: completed tasks, your prediction and the last control values are saved with the answer and sync between your PC, paired phone, linked PCs and backups. **Reset** clears them on every device. Visualizations work in the mobile companion app too.
+
+### 🔧 Changed
+- **Smoother streaming**: long answers render block by block as they arrive, so finished parts are not redrawn.
+- **Cleaner previews**: answer previews, copy, search, knowledge extraction and habit analysis show a visualization as `[Visualization: title]` instead of raw data.
 
 ### 🐛 Fixed
 - **Include screen capture follows your pen marks**: the option is on when the question panel opens only if there are pen marks on screen, turns on when you draw, and turns off when the marks go away (**Clear all**, the clear after an answer, or a monitor change). You can still toggle it by hand, but the choice is no longer remembered across panel opens or app restarts, so follow-up text questions no longer capture the screen unexpectedly. This applies to the mobile screen-question overlay too.
