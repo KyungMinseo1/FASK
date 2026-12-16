@@ -1,7 +1,7 @@
-import { memo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import CopyButton from './CopyButton'
 import { Icon } from './ToolbarIcons'
-import ReactMarkdown, { type Options } from 'react-markdown'
+import ReactMarkdown, { type ExtraProps, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
@@ -9,9 +9,12 @@ import 'katex/dist/katex.min.css'
 import 'katex/contrib/copy-tex'
 import { useT } from '../../../shared/i18n/react'
 import { previewSource } from './preview-source'
+import { splitBlocks } from './markdown-blocks'
+import { stripViz } from '../../../shared/viz-source'
+import { VizBlock, VizHost, VizStreaming, type VizTurn } from './viz/VizBlock'
 
 /** Models often emit \(..\) / \[..\]; remark-math only knows $..$ / $$..$$. Skip code spans/blocks. */
-function normalizeMath(text: string): string {
+export function normalizeMath(text: string): string {
   return text
     .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
     .map((part, i) =>
@@ -59,7 +62,8 @@ const KATEX: NonNullable<Options['rehypePlugins']>[number] = [
   { throwOnError: false, strict: 'ignore' }
 ]
 const PREVIEW_REHYPE: Options['rehypePlugins'] = [KATEX]
-const FULL_REHYPE: Options['rehypePlugins'] = [KATEX, rehypeMathBlock]
+export const FULL_REHYPE: Options['rehypePlugins'] = [KATEX, rehypeMathBlock]
+export const REMARK: Options['remarkPlugins'] = [remarkGfm, remarkMath]
 
 function CodeBlock({ children }: { children?: React.ReactNode }): React.JSX.Element {
   const t = useT()
@@ -70,6 +74,15 @@ function CodeBlock({ children }: { children?: React.ReactNode }): React.JSX.Elem
       <pre ref={ref}>{children}</pre>
     </div>
   )
+}
+
+/** A ```fask-viz fence becomes an interactive block; any other fence stays code. */
+function Pre({ node, children }: React.ComponentProps<'pre'> & ExtraProps): React.JSX.Element {
+  const code = node?.children[0]
+  const className = code?.type === 'element' ? code.properties.className : undefined
+  if (code?.type === 'element' && Array.isArray(className) && className.includes('language-fask-viz'))
+    return <VizBlock source={code.children.map((c) => (c.type === 'text' ? c.value : '')).join('')} />
+  return <CodeBlock>{children}</CodeBlock>
 }
 
 function MathBlock({ children }: { children?: React.ReactNode }): React.JSX.Element {
@@ -90,54 +103,127 @@ function MathBlock({ children }: { children?: React.ReactNode }): React.JSX.Elem
   )
 }
 
+function ImageLabel({ alt }: { alt?: string }): React.JSX.Element {
+  const t = useT()
+  return (
+    <span className="markdown-image-label">
+      {t('[이미지: {{alt}}]', { alt: alt || t('외부 이미지') })}
+    </span>
+  )
+}
+
+function Table({ children }: { children?: React.ReactNode }): React.JSX.Element {
+  return (
+    <div className="markdown-table">
+      <table>{children}</table>
+    </div>
+  )
+}
+
+function Link({ href, children }: { href?: string; children?: React.ReactNode }): React.JSX.Element {
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener">
+      {children}
+    </a>
+  )
+}
+
+function PreviewLink({ children }: { children?: React.ReactNode }): React.JSX.Element {
+  return <span>{children}</span>
+}
+
+function PreviewTask({ checked }: { checked?: boolean }): React.JSX.Element {
+  const t = useT()
+  return (
+    <span className="markdown-task" aria-label={checked ? t('완료') : t('미완료')}>
+      <Icon name={checked ? 'boxChecked' : 'box'} size={14} />
+    </span>
+  )
+}
+
+export const FULL_COMPONENTS: Options['components'] = {
+  a: Link,
+  img: ImageLabel,
+  table: Table,
+  pre: Pre,
+  figure: MathBlock
+}
+const PREVIEW_COMPONENTS: Options['components'] = {
+  a: PreviewLink,
+  img: ImageLabel,
+  table: Table,
+  input: PreviewTask
+}
+
+/** One top-level Markdown block; finished blocks keep their source, so they never re-render. */
+const MarkdownBlock = memo(function MarkdownBlock({ source }: { source: string }) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK}
+      rehypePlugins={FULL_REHYPE}
+      skipHtml
+      components={FULL_COMPONENTS}
+    >
+      {source}
+    </ReactMarkdown>
+  )
+})
+
 /** Render model output as text/Markdown, never executable HTML or remote image requests. */
 function MarkdownAnswer({
   children,
-  preview = false
+  preview = false,
+  streaming = false,
+  turn
 }: {
   children: string
   preview?: boolean
+  /** The answer is still arriving: unfinished visualizations show as pending. */
+  streaming?: boolean
+  /** The stored turn this answer belongs to, for visualization state. */
+  turn?: VizTurn
 }): React.JSX.Element {
   const t = useT()
+  const blocks = useMemo(
+    () => (preview ? [] : splitBlocks(normalizeMath(children))),
+    [children, preview]
+  )
+  const questionId = turn?.questionId
+  const turnId = turn?.turnId
+  const vizState = turn?.vizState
+  const host = useMemo(
+    () => (questionId && turnId ? { questionId, turnId, vizState } : undefined),
+    [questionId, turnId, vizState]
+  )
+  if (preview)
+    return (
+      <div className="markdown-answer markdown-answer-preview">
+        <ReactMarkdown
+          remarkPlugins={REMARK}
+          rehypePlugins={PREVIEW_REHYPE}
+          skipHtml
+          components={PREVIEW_COMPONENTS}
+        >
+          {normalizeMath(
+            previewSource(
+              stripViz(children, (title) =>
+                t('[시각화: {{title}}]', { title: title || t('제목 없음') })
+              )
+            )
+          )}
+        </ReactMarkdown>
+      </div>
+    )
   return (
-    <div className={preview ? 'markdown-answer markdown-answer-preview' : 'markdown-answer'}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={preview ? PREVIEW_REHYPE : FULL_REHYPE}
-        skipHtml
-        components={{
-          a: ({ href, children }) =>
-            preview ? (
-              <span>{children}</span>
-            ) : (
-              <a href={href} target="_blank" rel="noreferrer noopener">
-                {children}
-              </a>
-            ),
-          img: ({ alt }) => (
-            <span className="markdown-image-label">
-              {t('[이미지: {{alt}}]', { alt: alt || t('외부 이미지') })}
-            </span>
-          ),
-          table: ({ children }) => (
-            <div className="markdown-table">
-              <table>{children}</table>
-            </div>
-          ),
-          ...(preview
-            ? {
-                input: ({ checked }: { checked?: boolean }) => (
-                  <span className="markdown-task" aria-label={checked ? t('완료') : t('미완료')}>
-                    <Icon name={checked ? 'boxChecked' : 'box'} size={14} />
-                  </span>
-                )
-              }
-            : { pre: CodeBlock, figure: MathBlock })
-        }}
-      >
-        {normalizeMath(preview ? previewSource(children) : children)}
-      </ReactMarkdown>
-    </div>
+    <VizStreaming.Provider value={streaming}>
+      <VizHost.Provider value={host}>
+        <div className="markdown-answer">
+          {blocks.map((block, i) => (
+            <MarkdownBlock key={i} source={block} />
+          ))}
+        </div>
+      </VizHost.Provider>
+    </VizStreaming.Provider>
   )
 }
 

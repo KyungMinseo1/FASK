@@ -11,6 +11,7 @@ import type {
 import { closeSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { validCard } from '../shared/avatar'
 import { mergeLegacyQuestions, questionImages, type LegacyQuestion } from '../shared/questions'
+import { VIZ_KEY, validVizState } from '../shared/viz-source'
 import { normalizeName } from './knowledge-search'
 import { backupHabits } from './habits'
 import type { PersonalStore } from './personal-store'
@@ -476,6 +477,14 @@ export function validateBackup(input: unknown): Backup {
               typeof r.id !== 'string' ||
               typeof r.name !== 'string'
           ))
+      )
+        fail()
+      if (
+        t.vizState !== undefined &&
+        (!t.vizState ||
+          typeof t.vizState !== 'object' ||
+          Array.isArray(t.vizState) ||
+          !Object.entries(t.vizState).every(([key, state]) => VIZ_KEY.test(key) && validVizState(state)))
       )
         fail()
     }

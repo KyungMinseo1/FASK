@@ -23,7 +23,8 @@
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
-    "test:ui": "npm run build && node tests/ui.cjs"
+    "test:ui": "npm run build && node tests/ui.cjs",
+    "eval:viz": "node tests/viz-eval.cjs"
   },
   "dependencies": {
     "@cloudflare/opaque-ts": "^0.7.5",
@@ -36,6 +37,7 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@dagrejs/dagre": "^3.1.5",
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
@@ -68,8 +70,10 @@
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
+    "unified": "^11.0.5",
     "vite": "^7.2.6"
   }
 }

@@ -71,6 +71,8 @@ export interface LocalSettings {
   autoTitle: boolean
   /** Learn answer-format habits from feedback and apply them to answers. */
   answerHabits: boolean
+  /** Answers may include an interactive fask-viz block when it helps understanding. */
+  answerVisuals: boolean
   regions: CaptureRegion[]
   displayId?: number
   /** Jev (TypeSafe decision model) provider; the key itself never leaves main. */
@@ -142,6 +144,8 @@ export interface PeerAsk {
   promptLanguage: 'ko' | 'en'
   autoTitle: boolean
   habits: HabitLine[]
+  /** Absent from older linked PCs: treated as off. */
+  visuals?: boolean
 }
 /** Remote ids a linked PC's renderer must forget (drafts, watches). */
 /** Background app update: `ready` means the installer is downloaded and verified. */
@@ -300,7 +304,26 @@ export interface Turn {
   references?: Reference[]
   /** Absent on turns recorded before authors existed. */
   author?: TurnAuthor
+  /** Learner state per visualization block of this answer. */
+  vizState?: Record<string, VizState>
 }
+/** Learner state of one fask-viz block, keyed in Turn.vizState by vizKey(block body). */
+export interface VizState {
+  /** Reset generation, issued by the server; a save from an older generation is ignored. */
+  gen: number
+  values?: Record<string, number | boolean | string>
+  /** Client time (ms) of the values; older values never overwrite newer ones. */
+  valuesAt?: number
+  /** Indexes of completed guide tasks. */
+  done?: number[]
+  /** Chosen predict option; -1 = skipped. The first stored choice is kept. */
+  predicted?: number
+}
+/**
+ * One save: merge a state, or reset the block. `reset.from` is the generation the client last saw;
+ * the server resets only if it is still at that generation, so a replayed or concurrent reset applies once.
+ */
+export type VizChange = { state: VizState } | { reset: { from: number } }
 export interface Question {
   id: string
   projectId: string
@@ -443,6 +466,8 @@ export interface AskInput {
   reasoningEffort?: ReasoningEffort
   /** The user picked `model` for this question; it wins over auto routing. */
   pinModel?: boolean
+  /** This answer must include one fask-viz block. */
+  visualize?: boolean
 }
 export interface StreamEvent {
   requestId: string
@@ -656,6 +681,8 @@ export interface KnowledgeApi {
   refine(raw: string, image?: string): Promise<string>
   attachment(id: string): Promise<string | null>
   clearAttachment(questionId: string, turnId: string): Promise<void>
+  /** Applies one learner-state change of a visualization block and returns the stored result. */
+  saveVizState(questionId: string, turnId: string, key: string, change: VizChange): Promise<VizState>
   onStream(cb: (event: StreamEvent) => void): () => void
   onChanged(cb: () => void): () => void
   /** Answer habits of the active profile (local to this PC; a linked PC never sees them). */

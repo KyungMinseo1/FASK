@@ -1038,6 +1038,10 @@
     background: transparent;
   }
 }
+.fask-mobile .viz button,
+.fask-mobile .viz input[type='range'] {
+  min-height: 44px;
+}
 .fask-mobile .copy-button {
   min-height: 36px;
   min-width: 36px;

@@ -58,6 +58,8 @@ import './habits.test'
 import './jev.test'
 import './profile.test'
 import './compute.test'
+import './viz.test'
+import './viz-eval-data.test'
 import {
   answerJustCompleted,
   applyDelta,
@@ -1881,6 +1883,8 @@ test('peer rules: only records of the active profile; no workspace creation or d
     assert.throws(() => checkPeerCall(own, 'rename', ['profile', store.active, 'n']), /권한이 없는 요청입니다/)
     assert.throws(() => checkPeerCall(own, 'move-question', ['mine', 'elsewhere']), /권한이 없는 요청입니다/)
     assert.throws(() => checkPeerCall(own, 'ask', [{ projectId: project.id, questionId: 'theirs' }]), /권한이 없는 요청입니다/)
+    assert.throws(() => checkPeerCall(own, 'save-viz-state', ['theirs', 't', '0123456789abcd', { reset: { from: 0 } }]), /권한이 없는 요청입니다/)
+    checkPeerCall(own, 'save-viz-state', ['mine', 't', '0123456789abcd', { reset: { from: 0 } }])
     assert.throws(() => checkPeerCall(own, 'switch-profile', ['x']), /지원하지 않는 요청입니다/)
     checkPeerCall(own, 'rename', ['question', 'mine', 'n'])
     checkPeerCall(own, 'create', ['project', 'p', project.workspaceId])

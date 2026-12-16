@@ -15,6 +15,7 @@ import type {
 } from '@desktop/preload/personal'
 import type { HubClient } from './hub'
 import { defaultAvatar } from '@desktop/shared/avatar'
+import { applyVizChange } from '@desktop/shared/viz-source'
 import type { Pairing } from './transport'
 
 export const demoAvailable = (): boolean => import.meta.env.MODE === 'pairing-test'
@@ -264,6 +265,7 @@ function seed(): { data: Snapshot; images: Map<string, string> } {
         retention: 'balanced',
         autoTitle: true,
         answerHabits: true,
+        answerVisuals: true,
         regions: [],
         jevProvider: 'typesafe',
         hasJevKey: false,
@@ -671,6 +673,14 @@ export function createDemoHub(): HubClient {
       const t = question(qid).turns.find((x) => x.id === turnId)
       if (t) t.attachment = null
       changed()
+    },
+    saveVizState: async (qid, turnId, key, change) => {
+      const t = question(qid).turns.find((x) => x.id === turnId)
+      if (!t) throw new Error('대화 항목을 찾을 수 없습니다.')
+      const stored = applyVizChange(t.vizState?.[key], change)
+      t.vizState = { ...(t.vizState ?? {}), [key]: stored }
+      changed()
+      return stored
     },
     exportArchive: async () => {
       throw new Error('데모에서는 내보낼 수 없습니다.')

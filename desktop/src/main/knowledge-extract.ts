@@ -22,6 +22,7 @@ import type {
   Turn,
   Workspace
 } from '../preload/personal'
+import { stripViz } from '../shared/viz-source'
 import { questionHeading } from '../shared/questions'
 import { CHILD_LEVEL, PARENT_LEVEL } from './personal-backup'
 import {
@@ -678,7 +679,7 @@ export class KnowledgeExtractor {
       more = found.front !== null && found.front < end
     }
     const lang = settings.promptLanguage
-    const signal = batch.map(({ turn }) => `${userText(turn)}\n${turn.answer}`).join('\n')
+    const signal = batch.map(({ turn }) => `${userText(turn)}\n${stripViz(turn.answer)}`).join('\n')
     if (signal.replace(/\s/g, '').length < MIN_TEXT) {
       this.store.put('question', profile, this.release(q, peer, queued, stop))
       if (more) this.again.set(questionId, profile)
@@ -705,7 +706,7 @@ export class KnowledgeExtractor {
         index,
         question: userText(turn),
         ...(turn.documents.length ? { files: turn.documents.map((d) => d.name) } : {}),
-        answer: turn.answer.slice(0, 6000)
+        answer: stripViz(turn.answer).slice(0, 6000)
       })),
       candidates: candidates.map(describe),
       linked: linked.map((c) => ({
@@ -872,7 +873,7 @@ export class KnowledgeExtractor {
       const above = target && graph.get(target.id)
       if (create && above && !above.parentId && !above.manual && grandparent !== null) graph.attach(above, grandparent)
     }
-    const answers = norm(batch.map(({ turn }) => turn.answer).join('\n'))
+    const answers = norm(batch.map(({ turn }) => stripViz(turn.answer)).join('\n'))
     const related = new Set(
       this.store
         .list<Relation>('relation', profile)
@@ -1887,7 +1888,7 @@ function retagContext(
     turns: q.turns.map((t, i) => ({
       turn: i + 1,
       question: userText(t).slice(0, RETAG_USER_CHARS),
-      answer: t.answer.slice(0, RETAG_ANSWER_CHARS)
+      answer: stripViz(t.answer).slice(0, RETAG_ANSWER_CHARS)
     })),
     linked: linked.map((c) => ({
       id: c.id,
@@ -1916,7 +1917,7 @@ function fullTurns(q: Question): { turn: number; question: string; answer: strin
   return q.turns.map((t, i) => {
     const question = userText(t).slice(0, Math.max(0, left))
     left -= question.length
-    const answer = t.answer.slice(0, Math.max(0, left))
+    const answer = stripViz(t.answer).slice(0, Math.max(0, left))
     left -= answer.length
     return { turn: i + 1, question, answer }
   })
@@ -2154,7 +2155,7 @@ export function memoryItem(
       name,
       item: {
         pastQuestion: name,
-        ...(last ? { question: last.sent.slice(0, 300), answer: last.answer.slice(0, 900) } : {}),
+        ...(last ? { question: last.sent.slice(0, 300), answer: stripViz(last.answer).slice(0, 900) } : {}),
         ...(q.memo ? { memo: q.memo.slice(0, 600) } : {})
       }
     }

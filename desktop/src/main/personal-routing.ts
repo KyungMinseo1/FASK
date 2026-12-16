@@ -62,6 +62,7 @@ export function checkPeerCall(own: (kind: string, id: string) => unknown, name: 
       throw new Error(NOT_ALLOWED)
     case 'update-question':
     case 'clear-attachment':
+    case 'save-viz-state':
     case 'turn-state':
       return owned('question', a)
     case 'move-question':
@@ -190,6 +191,7 @@ const ROUTE_KEY: Record<string, (args: unknown[]) => unknown> = {
   'tidy-manager-request': (a) => a[0],
   'tidy-apply': (a) => a[0],
   'clear-attachment': (a) => a[0],
+  'save-viz-state': (a) => a[0],
   'turn-state': (a) => a[0],
   ask: (a) => (a[0] as Partial<AskInput> | null)?.questionId ?? (a[0] as Partial<AskInput> | null)?.projectId,
   'active-project': (a) => a[0],

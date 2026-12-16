@@ -25,6 +25,13 @@ buildSync({
   format: 'cjs'
 })
 buildSync({
+  entryPoints: [join(__dirname, '../src/shared/viz-source.ts')],
+  outfile: join(dir, 'viz-source.cjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'cjs'
+})
+buildSync({
   entryPoints: [join(__dirname, '../src/main/personal-hub.ts')],
   outfile: join(dir, 'hub.cjs'),
   bundle: true,

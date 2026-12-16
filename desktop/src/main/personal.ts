@@ -44,7 +44,7 @@ import {
   toLines
 } from './habits'
 import { HabitDetector } from './habit-detect'
-import { prompt } from './prompts'
+import { answerHead, prompt } from './prompts'
 import { buildExport, EXPORT_TOO_LARGE, EXPORT_TRANSFER_MAX } from './knowledge-export'
 import { questionShortcutInfo, registerQuestionShortcut } from './personal-shortcuts'
 import { localModels, normalizeEndpoint, streamChat, type WireMessage } from './local-api'
@@ -93,9 +93,12 @@ import type {
   Turn,
   TurnAuthor,
   TurnState,
+  VizChange,
+  VizState,
   Workspace
 } from '../preload/personal'
 import { noFiles, sameFiles } from '../shared/composer-files'
+import { applyVizChange, validVizChange, vizKeys } from '../shared/viz-source'
 
 /** Desktop windows load local attachments from fask-image://local/<id>; must be registered before app ready. */
 const IMAGE_SCHEME = 'fask-image'
@@ -141,6 +144,7 @@ const HUB_METHODS: ReadonlySet<string> = new Set([
   'extract-run',
   'attachment',
   'clear-attachment',
+  'save-viz-state',
   'peer-leave',
   'export-archive',
   'habits',
@@ -173,6 +177,8 @@ interface AskPlan {
   autoTitle: boolean
   /** Habit lines sent by a linked PC; null = this PC's own habits. */
   habits: HabitLine[] | null
+  /** The answer may include a visualization when it helps. */
+  visuals: boolean
 }
 
 export interface PersonalRuntime {
@@ -898,6 +904,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       retention: settings.retention,
       autoTitle: !!settings.autoTitle,
       answerHabits: !!settings.answerHabits,
+      answerVisuals: !!settings.answerVisuals,
       jevProvider: settings.jevProvider,
       jevRouting: !!settings.jevRouting,
       jevPreviewSec: Number(settings.jevPreviewSec),
@@ -1061,6 +1068,18 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     store.removeAttachment(questionId, turnId)
     changed()
   })
+  handle('save-viz-state', (questionId: string, turnId: string, key: string, change: VizChange): VizState => {
+    const q = store.record<Question>('question', questionId)
+    const t = q.turns.find((x) => x.id === turnId)
+    if (!t) throw new Error('대화 항목을 찾을 수 없습니다.')
+    // Keys are the answer's own closed blocks, so a turn stores at most one state per block.
+    if (typeof key !== 'string' || !vizKeys(t.answer).includes(key) || !validVizChange(change))
+      throw new Error(BAD_REQUEST)
+    const stored = applyVizChange(t.vizState?.[key], change)
+    store.updateTurn(questionId, turnId, { vizState: { ...(t.vizState ?? {}), [key]: stored } })
+    changed()
+    return stored
+  })
   handle('refine', (raw: string, image?: string) =>
     textCall(prompt(store.settings().promptLanguage, 'refine'), raw, image)
   )
@@ -1163,7 +1182,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           typeof h.when === 'string' &&
           h.when.length <= 200 &&
           typeof h.project === 'boolean'
-      )
+      ) ||
+      (v.visuals !== undefined && typeof v.visuals !== 'boolean')
     )
       throw new Error(BAD_REQUEST)
     return {
@@ -1175,7 +1195,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       jevRecall: v.jevRecall,
       promptLanguage: v.promptLanguage,
       autoTitle: v.autoTitle,
-      habits: v.habits.map((h) => ({ rule: h.rule, when: h.when, project: h.project }))
+      habits: v.habits.map((h) => ({ rule: h.rule, when: h.when, project: h.project })),
+      visuals: v.visuals === true
     }
   }
   const ask = async (input: AskInput, origin: AskOrigin): Promise<AskResult> => {
@@ -1199,6 +1220,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     const effort = input.reasoningEffort
     if (effort !== undefined && !['low', 'medium', 'high'].includes(effort))
       throw new Error('추론 강도가 잘못되었습니다.')
+    if (input.visualize !== undefined && typeof input.visualize !== 'boolean') throw new Error(BAD_REQUEST)
     const profile = store.active,
       settings = store.settings(profile)
     // A model the user picked for this question skips routing, Jev included.
@@ -1216,7 +1238,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
         jevRecall: peerAsk.jevRecall,
         promptLanguage: peerAsk.promptLanguage,
         autoTitle: peerAsk.autoTitle,
-        habits: peerAsk.habits
+        habits: peerAsk.habits,
+        visuals: peerAsk.visuals === true
       }
       author = {
         profileId: peerAsk.author.profileId,
@@ -1240,7 +1263,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
         jevRecall: settings.jevRecall,
         promptLanguage: settings.promptLanguage,
         autoTitle: settings.autoTitle,
-        habits: null
+        habits: null,
+        visuals: settings.answerVisuals
       }
       const me = store.profile()
       author = {
@@ -1268,7 +1292,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           annotated,
           input.useMemory ?? null,
           effort ?? '',
-          pinned
+          pinned,
+          input.visualize === true
         ])
       )
       .digest('hex')
@@ -1406,7 +1431,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           {
             role: 'system',
             content:
-              prompt(lang, 'answer', { project: project.name }) +
+              answerHead(lang, project.name, input.visualize === true ? 'required' : plan.visuals ? 'auto' : 'off') +
               (memory.context.length
                 ? `\n\n${prompt(lang, 'answer-memory', { context: JSON.stringify(memory.context) })}`
                 : '') +
@@ -1563,7 +1588,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       jevRecall: s.jevRecall && s.hasJevKey,
       promptLanguage: s.promptLanguage,
       autoTitle: s.autoTitle,
-      habits
+      habits,
+      visuals: s.answerVisuals
     }
     return [{ ...input, model, peer }]
   }

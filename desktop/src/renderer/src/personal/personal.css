@@ -1185,7 +1185,8 @@ button.danger {
   border-radius: var(--r-md);
   padding: 3px;
 }
-.fask-app .segmented button {
+.fask-app .segmented button,
+.viz .segmented button {
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
@@ -1194,11 +1195,13 @@ button.danger {
   font-size: 14px;
   font-weight: 500;
 }
-.fask-app .segmented button:hover {
+.fask-app .segmented button:hover,
+.viz .segmented button:hover {
   background: transparent;
   color: var(--ink);
 }
-.fask-app .segmented button.active {
+.fask-app .segmented button.active,
+.viz .segmented button.active {
   background: var(--surface-1);
   color: var(--ink);
   font-weight: 700;
@@ -3405,6 +3408,401 @@ button.memo-saved:disabled {
   font-size: 1em;
   line-height: inherit;
 }
+
+/* ---------- interactive visualization (fask-viz) ---------- */
+.viz {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-3);
+  contain: layout paint;
+  font-size: 13.5px;
+}
+.viz-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.viz-title {
+  font-weight: 700;
+  color: var(--ink);
+}
+.viz .viz-reset {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.viz .viz-save-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.viz-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 12px;
+}
+.viz-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--ink);
+}
+.viz-control-label {
+  font-weight: 600;
+}
+.viz-slider input[type='range'] {
+  width: 160px;
+  accent-color: var(--primary);
+}
+.viz-control-value,
+.viz-steps-count,
+.viz-guide-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+.viz-control-value {
+  min-width: 4ch;
+}
+.viz .segmented {
+  background: var(--surface-4);
+}
+.viz-steps-buttons {
+  display: flex;
+  gap: 4px;
+}
+.viz-steps-label {
+  font-weight: 600;
+}
+.viz :is(button, input, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.viz-view + .viz-view {
+  margin-top: 14px;
+}
+.viz .viz-view-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.viz-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.viz-svg text {
+  font-size: 11px;
+  fill: var(--ink-muted);
+}
+.viz-grid {
+  stroke: var(--hairline-strong);
+  stroke-width: 1;
+}
+.viz-zero {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+}
+.viz-svg .viz-axis-label {
+  font-weight: 700;
+}
+.viz-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.viz-point {
+  fill: var(--primary);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+.viz-drag {
+  cursor: grab;
+  touch-action: none;
+}
+.viz-arrow {
+  fill: var(--ink-muted);
+}
+.viz-node rect {
+  fill: var(--surface-1);
+  stroke: var(--hairline-strong);
+}
+.viz-svg .viz-node text {
+  font-size: 13px;
+  fill: var(--ink);
+}
+.viz-node.on rect {
+  fill: var(--primary);
+  stroke: var(--primary);
+}
+.viz-svg .viz-node.on text {
+  fill: var(--on-primary);
+  font-weight: 700;
+}
+.viz-edge path {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+}
+.viz-edge path.dash {
+  stroke-dasharray: 5 4;
+}
+.viz-edge.on path {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+.viz-svg .viz-edge text {
+  paint-order: stroke;
+  stroke: var(--surface-3);
+  stroke-width: 4px;
+}
+.viz-cells {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.viz-cell-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.viz-pointer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 26px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--tag);
+}
+.viz-pointer i {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--tag);
+}
+.viz-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.viz-cell.on {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
+}
+.viz-cell-index {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.viz-bars {
+  display: grid;
+  gap: 6px;
+}
+.viz-bar-row {
+  display: grid;
+  grid-template-columns: minmax(60px, 30%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.viz-bar-track {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+}
+.viz-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--ink-muted);
+}
+.viz-bar-row.on .viz-bar {
+  background: var(--primary);
+}
+.viz-bar-row.on .viz-bar-label {
+  font-weight: 700;
+}
+.viz-bar-zero {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--hairline-strong);
+}
+.viz-bar-value {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.viz .markdown-table {
+  margin: 0;
+  background: var(--surface-1);
+}
+.viz tr.on td {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.viz .viz-text {
+  margin: 0;
+  color: var(--ink);
+}
+.viz .viz-text.key {
+  font-size: 15px;
+  font-weight: 700;
+}
+.viz-view-error,
+.viz-pending,
+.viz-error {
+  color: var(--ink-muted);
+}
+.viz .viz-error p {
+  margin: 0 0 6px;
+}
+.viz-guide-wrap {
+  margin-top: 14px;
+}
+.viz-guide-head {
+  display: flex;
+  gap: 8px;
+  font-weight: 700;
+}
+.markdown-answer ol.viz-guide {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.viz-guide li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.viz-guide li > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--ink-muted);
+}
+.viz-guide li.done > svg {
+  color: var(--primary);
+}
+.viz-guide-explain {
+  display: block;
+  color: var(--ink-muted);
+  animation: viz-fade 120ms ease-out;
+}
+.viz-warnings {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.viz-ask {
+  margin-top: 8px;
+}
+.markdown-answer .viz-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.viz-timeline li {
+  display: grid;
+  grid-template-columns: minmax(48px, auto) 1fr;
+  gap: 12px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+}
+.viz-timeline li.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.viz-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.viz-event-detail {
+  display: block;
+  opacity: 0.8;
+}
+.viz-heat.on {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.viz-svg .viz-heat-label,
+.viz-svg .viz-shape-label {
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink);
+}
+.viz-shape {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.viz-truncated {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.viz-predict {
+  display: grid;
+  gap: 10px;
+}
+.viz .viz-predict-question {
+  margin: 0;
+  font-weight: 600;
+}
+.viz-predict-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.viz-predict-skip {
+  justify-self: start;
+}
+.viz-predict-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--ink-muted);
+}
+.viz-predict-result strong {
+  color: var(--ink);
+}
+.viz-math .katex {
+  font-size: 1.05em;
+}
+@keyframes viz-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-guide-explain {
+    animation: none;
+  }
+}
 .answer-head {
   display: flex;
   align-items: center;
@@ -3637,7 +4035,7 @@ button.memo-saved:disabled {
 }
 
 /* checkboxes become switches (settings and export options) */
-:is(.settings-body, .export-options) input[type='checkbox'] {
+:is(.settings-body, .export-options, .viz) input[type='checkbox'] {
   appearance: none;
   flex: none;
   position: relative;
@@ -3652,7 +4050,7 @@ button.memo-saved:disabled {
   cursor: pointer;
   transition: background 0.15s;
 }
-:is(.settings-body, .export-options) input[type='checkbox']::after {
+:is(.settings-body, .export-options, .viz) input[type='checkbox']::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -3663,14 +4061,14 @@ button.memo-saved:disabled {
   background: var(--sw-knob);
   transition: transform 0.15s ease-out;
 }
-:is(.settings-body, .export-options) input[type='checkbox']:checked {
+:is(.settings-body, .export-options, .viz) input[type='checkbox']:checked {
   background: var(--sw-on);
 }
-:is(.settings-body, .export-options) input[type='checkbox']:checked::after {
+:is(.settings-body, .export-options, .viz) input[type='checkbox']:checked::after {
   transform: translateX(16px);
   background: var(--sw-on-knob);
 }
-:is(.settings-body, .export-options) input[type='checkbox']:focus-visible {
+:is(.settings-body, .export-options, .viz) input[type='checkbox']:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

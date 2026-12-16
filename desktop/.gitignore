@@ -7,3 +7,4 @@ out
 tests/*-result.json
 tests/screenshots/
 tests/.smoke/
+tests/viz-eval/out/

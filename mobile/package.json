@@ -25,6 +25,7 @@
     "@capacitor/filesystem": "^8.1.5",
     "@capgo/capacitor-share-target": "^8.0.64",
     "@cloudflare/opaque-ts": "^0.7.5",
+    "@dagrejs/dagre": "^3.1.5",
     "@xyflow/react": "^12.12.0",
     "d3-hierarchy": "^3.1.2",
     "i18next": "^26.7.1",
@@ -37,7 +38,9 @@
     "react-router": "^8.5.0",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.3",

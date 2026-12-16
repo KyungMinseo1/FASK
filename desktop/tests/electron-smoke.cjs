@@ -7,6 +7,7 @@ const assert = require('node:assert/strict')
 const { PersonalStore } = require('./.smoke/store.cjs')
 const { registerPersonal } = require('./.smoke/personal.cjs')
 const { createHubCertificate } = require('./.smoke/hub.cjs')
+const { vizKey } = require('./.smoke/viz-source.cjs')
 const { X509Certificate } = require('node:crypto')
 const { createServer: createHttpsServer } = require('node:https')
 const dir = join(__dirname, 'screenshots')
@@ -21,10 +22,16 @@ app.setPath('userData', mkdtempSync(join(tmpdir(), 'fask-smoke-ui-')))
 let server
 let failNextQuestion = false
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
-// seed (+failed follow-up), 간단한 질문, two pen-annotation questions (true/false), image+file
-// question (+two overlay follow-ups: the overlay opens on the most recent question), 중복 방지 질문
-// (+느린 답변), 캡처 기록.
-const QUESTION_COUNT = 7
+// seed (+failed follow-up), 간단한 질문, two pen-annotation questions (true/false), four visualization
+// prompt questions, one visualization-state question, image+file question (+two overlay follow-ups:
+// the overlay opens on the most recent question), 중복 방지 질문 (+느린 답변), 캡처 기록.
+const QUESTION_COUNT = 12
+const VIZ_BODY = JSON.stringify({
+  v: 1,
+  title: '저장',
+  controls: [{ id: 'a', type: 'slider', label: 'a', min: 0, max: 10, step: 1, value: 2 }],
+  views: [{ type: 'text', text: '값 @{a*3}' }]
+})
 async function wait(fn, label) {
   for (let i = 0; i < 80; i++) {
     if (await fn()) {
@@ -86,8 +93,10 @@ app.whenReady().then(async () => {
           : input.messages[0]?.content.includes('다듬어라')
             ? '다듬어진 테스트 질문'
             : ((lastSystem = input.messages[0]?.content ?? ''),
-              // List previews render only the first ~600 chars, so preview checks need italic/math up front.
-              `## 설명\n\n**핵심 내용**과 *기울임*, $x^2 + 1$ 목록입니다.\n\n$$\n\\frac{a}{b}\n$$\n\n- 첫 번째\n- 두 번째\n\n\`\`\`js\nconst answer = 42\n\`\`\`\n\n| 항목 | 설명 |\n| --- | --- |\n| 캡처 | 전송 시 촬영 |\n\n[위험 링크](javascript:alert(1))\n\n<img src="https://example.invalid/track">\n\n${'긴 답변의 스크롤과 영역 크기를 확인하는 문단입니다.\n\n'.repeat(24)}테스트 답변: ${typeof last.content === 'string' ? last.content : '이미지 질문'}`)
+              typeof last.content === 'string' && last.content.includes('시각화 저장')
+                ? `설명입니다.\n\n\`\`\`fask-viz\n${VIZ_BODY}\n\`\`\``
+                : // List previews render only the first ~600 chars, so preview checks need italic/math up front.
+                  `## 설명\n\n**핵심 내용**과 *기울임*, $x^2 + 1$ 목록입니다.\n\n$$\n\\frac{a}{b}\n$$\n\n- 첫 번째\n- 두 번째\n\n\`\`\`js\nconst answer = 42\n\`\`\`\n\n| 항목 | 설명 |\n| --- | --- |\n| 캡처 | 전송 시 촬영 |\n\n[위험 링크](javascript:alert(1))\n\n<img src="https://example.invalid/track">\n\n${'긴 답변의 스크롤과 영역 크기를 확인하는 문단입니다.\n\n'.repeat(24)}테스트 답변: ${typeof last.content === 'string' ? last.content : '이미지 질문'}`)
         res.setHeader('Content-Type', 'text/event-stream')
         res.write(
           `data: ${JSON.stringify({ model: 'test-fast', choices: [{ delta: { content: `${reply}\n\n*기울임*과 $x^2 + 1$` } }] })}\n\n`
@@ -352,6 +361,72 @@ app.whenReady().then(async () => {
         throw new Error(`annotation instruction mismatch (annotated=${annotated})`)
     }
     report.checks.push('pen annotation prompt only for annotated captures')
+    // Visualization instructions: on by setting (auto), forced per question, ahead of the pen note.
+    const askSystem = async (id, input) => {
+      await js(`window.fask.ask(${JSON.stringify({ requestId: `smoke-viz-${id}`, projectId: project.id, raw: `시각화 질문 ${id}`, model: 'test-fast', ...input })})`)
+      await wait(
+        () =>
+          js(
+            `window.fask.snapshot().then(s=>s.questions.some(q=>q.turns.some(t=>t.raw===${JSON.stringify(`시각화 질문 ${id}`)}&&t.status==='completed')))`
+          ),
+        `visualize ask ${id} completed`
+      )
+      return lastSystem
+    }
+    let system = await askSystem('a', { visualize: true })
+    if (!system.includes('fask-viz') || !system.includes('반드시 하나') || !system.includes('"type":"scene"'))
+      throw new Error('required visualization prompt missing')
+    system = await askSystem('b', {})
+    if (!system.includes('fask-viz') || system.includes('반드시 하나') || system.includes('"type":"scene"'))
+      throw new Error('auto visualization prompt mismatch')
+    system = await askSystem('c', { visualize: true, annotated: true, image: penImage })
+    if (!(system.indexOf('조절형 시각화') < system.indexOf('펜으로 직접 그린 표시')))
+      throw new Error('visualization prompt must precede the pen note')
+    await js('window.fask.snapshot().then(s=>window.fask.saveSettings({...s.settings,answerVisuals:false}))')
+    system = await askSystem('d', {})
+    if (system.includes('fask-viz')) throw new Error('visualization prompt sent while the setting is off')
+    await js('window.fask.snapshot().then(s=>window.fask.saveSettings({...s.settings,answerVisuals:true}))')
+    report.checks.push('visualize prompt follows setting and per-question flag')
+    // Learner state of a visualization block merges monotonically and resets once per generation.
+    const vizAsk = await js(
+      `window.fask.ask(${JSON.stringify({ requestId: 'smoke-viz-state', projectId: project.id, raw: '시각화 저장 질문', model: 'test-fast' })})`
+    )
+    await wait(
+      () =>
+        js(
+          "window.fask.snapshot().then(s=>s.questions.some(q=>q.turns.some(t=>t.raw==='시각화 저장 질문'&&t.status==='completed')))"
+        ),
+      'visualization answer completed'
+    )
+    const saveViz = (key, change) =>
+      js(
+        `window.fask.saveVizState(${JSON.stringify(vizAsk.questionId)},${JSON.stringify(vizAsk.turnId)},${JSON.stringify(key)},${JSON.stringify(change)}).then(s=>s,e=>({error:e.message}))`
+      )
+    const key = vizKey(VIZ_BODY)
+    assert.deepEqual(await saveViz(key, { state: { gen: 0, values: { a: 9 }, valuesAt: 1000, done: [0] } }), {
+      gen: 0,
+      values: { a: 9 },
+      valuesAt: 1000,
+      done: [0]
+    })
+    assert.deepEqual(await saveViz(key, { state: { gen: 0, done: [1], predicted: 0 } }), {
+      gen: 0,
+      values: { a: 9 },
+      valuesAt: 1000,
+      done: [0, 1],
+      predicted: 0
+    })
+    assert.deepEqual((await saveViz(key, { state: { gen: 0, values: { a: 1 }, valuesAt: 500 } })).values, { a: 9 })
+    assert.deepEqual(await saveViz(key, { reset: { from: 0 } }), { gen: 1 })
+    assert.deepEqual(await saveViz(key, { reset: { from: 0 } }), { gen: 1 })
+    assert.deepEqual(await saveViz(key, { state: { gen: 0, done: [0, 1] } }), { gen: 1 })
+    const storedViz = (await js('window.fask.snapshot()')).questions
+      .find((q) => q.id === vizAsk.questionId)
+      .turns.find((t) => t.id === vizAsk.turnId).vizState
+    assert.deepEqual(storedViz, { [key]: { gen: 1 } })
+    assert.match((await saveViz('00000000000000', { reset: { from: 1 } })).error, /요청 형식이 잘못되었습니다/)
+    assert.match((await saveViz(key, { state: { gen: 0, resets: ['x'] } })).error, /요청 형식이 잘못되었습니다/)
+    report.checks.push('viz state merges monotonically, survives replays and resets')
     await js("document.querySelector('.settings-back').click()")
     await wait(() => js("!document.querySelector('.settings-page')"), 'settings closes')
     await js(

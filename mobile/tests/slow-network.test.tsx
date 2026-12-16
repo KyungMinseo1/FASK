@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { KnowledgeApi, Question, Turn } from '@desktop/preload/personal'
+import type { KnowledgeApi, Question, Turn, VizChange } from '@desktop/preload/personal'
 import { ApiContext } from '@desktop/renderer/src/personal/api'
 import { loadAttachment } from '@desktop/renderer/src/personal/attachment-cache'
 import QuestionDetail from '@desktop/renderer/src/personal/QuestionDetail'
@@ -24,6 +24,8 @@ function slowApi(fail = 0) {
     },
     updateQuestion: async () => {},
     clearAttachment: async () => {},
+    saveVizState: async (_q: string, _t: string, _k: string, c: VizChange) =>
+      'state' in c ? c.state : { gen: c.reset.from + 1 },
     cancel: async () => {}
   } as unknown as KnowledgeApi
   return { api, calls }

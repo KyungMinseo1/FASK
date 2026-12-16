@@ -530,6 +530,17 @@ test('backup v3 round-trips relations; v2 concepts upgrade into workspaces', () 
       s.workspaces.push(other)
       s.concepts[1].workspaceId = other.id
     })
+    // Learner state of visualization blocks travels with its turn.
+    const withViz = structuredClone(snapshot)
+    withViz.questions[0].turns[0].vizState = { '0123456789abcd': { gen: 1, done: [0] } }
+    assert.deepEqual(
+      validateBackup({ version: 3, snapshot: withViz, images: {} }).snapshot.questions[0].turns[0].vizState,
+      { '0123456789abcd': { gen: 1, done: [0] } }
+    )
+    bad((s) => (s.questions[0].turns[0].vizState = { xyz: { gen: 0 } }))
+    bad((s) => (s.questions[0].turns[0].vizState = { '0123456789abcd': { gen: 0, done: [9] } }))
+    bad((s) => (s.questions[0].turns[0].vizState = { '0123456789abcd': { done: [0] } as never }))
+    bad((s) => (s.questions[0].turns[0].vizState = { '0123456789abcd': { gen: 0, resets: ['r'] } as never }))
     // v3 backups from before the 3-level rule: 'domain' becomes 'topic', the tree is repaired.
     const legacyLevels = structuredClone(snapshot)
     legacyLevels.concepts[0].level = 'domain' as Concept['level']
