@@ -4,7 +4,9 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
-## 🚀 FASK v{{version}} "Hands On" is here!
+## [1.3.5] - 2026-12-16
+
+## 🚀 FASK v1.3.5 "Hands On" is here!
 
 Answers you can play with: when a picture helps, FASK now puts an interactive visualization right in the answer, with sliders, toggles and step-by-step controls, guided tasks and a "predict before you reveal" question. Your progress is saved with the answer on your PC and phone.
 
