@@ -521,5 +521,17 @@ describe('Composer draft', () => {
     await send()
     await flush()
     expect('carryPdf' in other.asks[0]).toBe(false)
+    cleanup()
+    // The visualize follow-up honors the chip's choice too.
+    const visual = fakeHub()
+    mount(visual, { questionId: 'q1', recentQuestion })
+    fireEvent.click(screen.getByText('재첨부 끄기'))
+    await act(async () => fireEvent.click(screen.getByText('시각화로 보기')))
+    await flush()
+    expect(visual.asks[0].carryPdf).toBe(false)
+    cleanup()
+    // A screen that shows a finished conversation passes it without a live turn to restore.
+    mount(fakeHub(), { questionId: 'q1', conversation: recentQuestion })
+    expect(screen.getByText('이전 PDF a.pdf 함께 보냄')).toBeTruthy()
   })
 })

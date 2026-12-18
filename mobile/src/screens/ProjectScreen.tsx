@@ -860,6 +860,7 @@ function Detail({
         settings={data.settings}
         questionId={question.id}
         recentQuestion={running}
+        conversation={question}
         mediaActions={mediaActions()}
         draft="memory"
         onCompleted={() => void refresh()}

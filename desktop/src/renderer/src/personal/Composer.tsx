@@ -64,6 +64,8 @@ interface Props {
   /** Question to continue; omitted for a new question. */
   questionId?: string
   recentQuestion?: Question
+  /** The continued conversation when it is not passed as recentQuestion; previews which PDF a follow-up carries. */
+  conversation?: Question
   onCapture?: () => Promise<string>
   /** New ink enables capture; clearing ink keeps the user's current capture choice. */
   hasInk?: boolean
@@ -93,6 +95,7 @@ export default function Composer({
   autoFocus = true,
   questionId,
   recentQuestion,
+  conversation = recentQuestion,
   onCapture,
   hasInk = false,
   onSaved,
@@ -226,7 +229,7 @@ export default function Composer({
   // The answering PC decides with its own history; this preview cannot know the capture size yet.
   const pdfPlan = planPdf(
     !!pdf,
-    questionId && recentQuestion?.id === questionId ? recentQuestion.turns : [],
+    questionId && conversation?.id === questionId ? conversation.turns : [],
     image.length,
     carryChoice
   )
@@ -612,6 +615,7 @@ export default function Composer({
       documents: [],
       useMemory,
       ...(effort ? { reasoningEffort: effort } : {}),
+      ...(carryChoice !== undefined ? { carryPdf: carryChoice } : {}),
       visualize: true,
       requestId: crypto.randomUUID()
     })
