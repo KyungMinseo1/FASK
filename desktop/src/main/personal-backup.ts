@@ -2,14 +2,18 @@ import type {
   Habit,
   Concept,
   ConceptLevel,
+  PdfRef,
   Project,
   Question,
   RelationType,
   Snapshot,
   TextAttachment
 } from '../preload/personal'
+import { createHash } from 'node:crypto'
 import { closeSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { validCard } from '../shared/avatar'
+import { t as tr } from '../shared/i18n'
+import { PDF_PREFIX, pdfDataBytes, validPdf } from '../shared/pdf'
 import { mergeLegacyQuestions, questionImages, type LegacyQuestion } from '../shared/questions'
 import { VIZ_KEY, validVizState } from '../shared/viz-source'
 import { normalizeName } from './knowledge-search'
@@ -19,19 +23,26 @@ import type { PersonalStore } from './personal-store'
 export type BackupData = Pick<Snapshot, 'workspaces' | 'projects' | 'concepts' | 'relations' | 'questions'>
 
 export interface Backup {
-  version: 4
+  version: 4 | 5
   /** Profile id of the PC that made the backup; null for v1~3. */
   owner: string | null
   snapshot: BackupData
   images: Record<string, string>
+  /** PDF id → data URL. */
+  pdfs: Record<string, string>
   habits: Habit[]
 }
 
-/** Writes a v4 backup with images streamed one at a time; output equals JSON.stringify of the whole backup. */
+/** Writes a backup with images and PDFs streamed one at a time; v5 only when it holds a PDF, so older FASK refuses it instead of dropping the PDFs. Output equals JSON.stringify of the whole backup. */
 export function writeBackupFile(path: string, store: PersonalStore): void {
   const questions = store.list<Question>('question').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const refs = new Map<string, PdfRef>()
+  for (const q of questions) for (const t of q.turns) if (t.pdf && !refs.has(t.pdf.id)) refs.set(t.pdf.id, t.pdf)
+  const broken = [...refs.values()].filter((ref) => store.loadPdf(ref).state !== 'ok').map((ref) => ref.name)
+  if (broken.length)
+    throw new Error(tr('손상되었거나 없는 PDF가 있어 백업하지 못했습니다: {{names}}', { names: broken.join(', ') }))
   const head = JSON.stringify({
-    version: 4,
+    version: refs.size ? 5 : 4,
     owner: store.active,
     snapshot: {
       workspaces: store.list('workspace'),
@@ -50,6 +61,16 @@ export function writeBackupFile(path: string, store: PersonalStore): void {
     let first = true
     for (const id of new Set(questions.flatMap(questionImages))) {
       writeFileSync(fd, `${first ? '' : ','}${JSON.stringify(id)}:${JSON.stringify(store.image(id))}`)
+      first = false
+    }
+    writeFileSync(fd, '},"pdfs":{')
+    first = true
+    for (const ref of refs.values()) {
+      // Loaded again one at a time, so only one PDF is held in memory.
+      const loaded = store.loadPdf(ref)
+      if (loaded.state !== 'ok')
+        throw new Error(tr('손상되었거나 없는 PDF가 있어 백업하지 못했습니다: {{names}}', { names: ref.name }))
+      writeFileSync(fd, `${first ? '' : ','}${JSON.stringify(ref.id)}:${JSON.stringify(loaded.data)}`)
       first = false
     }
     // Superseded habits too, so `replaces` chains survive a restore.
@@ -243,9 +264,9 @@ export function upgradeConcepts(
 }
 
 /**
- * Validates a v1~v4 backup and always returns v4 (v1 conversations merge into one question).
- * Settings in older backups are ignored. Concept levels and parents are repaired to the 3-level
- * hierarchy (see repairHierarchy).
+ * Validates a v1~v5 backup and returns v4, or v5 when it holds PDFs (v1 conversations merge into one
+ * question). Settings in older backups are ignored. Concept levels and parents are repaired to the
+ * 3-level hierarchy (see repairHierarchy).
  */
 export function validateBackup(input: unknown): Backup {
   const fail = (): never => {
@@ -257,17 +278,24 @@ export function validateBackup(input: unknown): Backup {
     owner?: unknown
     snapshot: BackupData
     images: Record<string, string>
+    pdfs?: Record<string, string>
     habits?: unknown
   }
   if (
-    (value.version !== 1 && value.version !== 2 && value.version !== 3 && value.version !== 4) ||
+    (value.version !== 1 &&
+      value.version !== 2 &&
+      value.version !== 3 &&
+      value.version !== 4 &&
+      value.version !== 5) ||
     !value.snapshot ||
     typeof value.snapshot !== 'object' ||
     !value.images ||
-    typeof value.images !== 'object'
+    typeof value.images !== 'object' ||
+    (value.pdfs !== undefined && (!value.pdfs || typeof value.pdfs !== 'object' || Array.isArray(value.pdfs)))
   )
     fail()
-  const owner = value.version === 4 ? value.owner : null
+  const pdfs = value.pdfs ?? {}
+  const owner = (value.version as number) >= 4 ? value.owner : null
   if (owner !== null && typeof owner !== 'string') fail()
   const { snapshot: s } = value
   const strings = (v: unknown): v is string[] =>
@@ -288,6 +316,31 @@ export function validateBackup(input: unknown): Backup {
     (typeof attachment !== 'string' ||
       typeof value.images[attachment] !== 'string' ||
       !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(value.images[attachment]))
+  // Each distinct PDF is hashed once.
+  const pdfHashOk = new Map<string, boolean>()
+  const badPdf = (pdf: unknown): boolean => {
+    if (pdf === undefined) return false
+    if (!pdf || typeof pdf !== 'object') return true
+    const { name, id, size } = pdf as Record<string, unknown>
+    if (typeof name !== 'string' || typeof id !== 'string') return true
+    const data = pdfs[id]
+    if (typeof data !== 'string' || !validPdf({ name, data }) || size !== pdfDataBytes(data)) return true
+    let ok = pdfHashOk.get(id)
+    if (ok === undefined) {
+      const hash = createHash('sha256').update(Buffer.from(data.slice(PDF_PREFIX.length), 'base64')).digest('hex')
+      ok = `${hash}.pdf` === id
+      pdfHashOk.set(id, ok)
+    }
+    return !ok
+  }
+  const CARRY_REASONS = ['size', 'missing', 'invalid', 'route', 'off']
+  const badCarry = (carry: unknown): boolean => {
+    if (carry === undefined) return false
+    if (!carry || typeof carry !== 'object') return true
+    const c = carry as Record<string, unknown>
+    if (typeof c.name !== 'string' || c.name.length > 255) return true
+    return c.sent === true ? false : c.sent !== false || !CARRY_REASONS.includes(c.reason as string)
+  }
   // conceptRoles/conceptSources: optional plain object keyed by linked concept ids.
   const badLinkMap = (map: unknown, conceptIds: string[], values: readonly string[]): boolean =>
     map !== undefined &&
@@ -453,7 +506,10 @@ export function validateBackup(input: unknown): Backup {
         !STATUSES.includes(t.status) ||
         !COMPLEXITIES.includes(t.complexity) ||
         badDocuments(t.documents) ||
-        badImage(t.attachment)
+        badImage(t.attachment) ||
+        badPdf(t.pdf) ||
+        badCarry(t.pdfCarry) ||
+        (t.carryPdf !== undefined && typeof t.carryPdf !== 'boolean')
       )
         fail()
       if (
@@ -531,10 +587,11 @@ export function validateBackup(input: unknown): Backup {
     return copy
   })
   return {
-    version: 4,
+    version: Object.keys(pdfs).length ? 5 : 4,
     owner: owner as string | null,
     snapshot: { workspaces: s.workspaces, projects: s.projects, concepts: s.concepts, relations: s.relations, questions },
     images: value.images,
+    pdfs,
     habits
   }
 }

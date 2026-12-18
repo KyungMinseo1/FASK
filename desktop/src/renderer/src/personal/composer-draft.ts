@@ -1,4 +1,4 @@
-import type { ComposerFiles, TextAttachment } from '../../../preload/personal'
+import type { ComposerFiles, PdfAttachment, TextAttachment } from '../../../preload/personal'
 import { noFiles, sameFiles } from '../../../shared/composer-files'
 
 /** `persist`: text in localStorage, files in main-process memory (desktop). `memory`: both in this page's memory (mobile). `none`: nothing kept. */
@@ -7,6 +7,7 @@ export type DraftMode = 'persist' | 'memory' | 'none'
 export interface DraftContent {
   raw: string
   image: string
+  pdf: PdfAttachment | null
   documents: TextAttachment[]
 }
 /** A change made elsewhere (another window or another composer of this page); `files: null` is none. */
@@ -28,7 +29,11 @@ export interface ComposerDraft {
   subscribe(listener: Listener): () => void
 }
 
-const filesOf = (sent: DraftContent): ComposerFiles => ({ image: sent.image, documents: sent.documents })
+const filesOf = (sent: DraftContent): ComposerFiles => ({
+  image: sent.image,
+  pdf: sent.pdf,
+  documents: sent.documents
+})
 
 // ── persist ── one channel per draft for the whole page, so a remounted composer shares the
 // queue and revision of the one before it. Main-process IPC order is never relied on: each

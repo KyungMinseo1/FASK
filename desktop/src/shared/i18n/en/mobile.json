@@ -133,5 +133,6 @@
   "시트 줄이기": "Shrink sheet",
   "AI 프롬프트 언어": "AI prompt language",
   "답변 습관": "Answer habits",
-  "시각화": "Visualize"
+  "시각화": "Visualize",
+  "PDF를 보내려면 연결된 PC의 FASK를 최신 버전으로 업데이트해 주세요.": "Update FASK on the linked PC to send PDFs."
 }

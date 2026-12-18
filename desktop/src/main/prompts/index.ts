@@ -12,6 +12,9 @@ import koRefine from './ko/refine.md?raw'
 import koSearchKeywords from './ko/search-keywords.md?raw'
 import koSearchKeywordsFallback from './ko/search-keywords-fallback.md?raw'
 import koAttachments from './ko/attachments.md?raw'
+import koAttachmentPdf from './ko/attachment-pdf.md?raw'
+import koAttachmentPdfCarried from './ko/attachment-pdf-carried.md?raw'
+import koAttachmentPdfOmitted from './ko/attachment-pdf-omitted.md?raw'
 import koExtract from './ko/extract.md?raw'
 import koTidy from './ko/tidy.md?raw'
 import koRetag from './ko/retag.md?raw'
@@ -31,6 +34,9 @@ import enRefine from './en/refine.md?raw'
 import enSearchKeywords from './en/search-keywords.md?raw'
 import enSearchKeywordsFallback from './en/search-keywords-fallback.md?raw'
 import enAttachments from './en/attachments.md?raw'
+import enAttachmentPdf from './en/attachment-pdf.md?raw'
+import enAttachmentPdfCarried from './en/attachment-pdf-carried.md?raw'
+import enAttachmentPdfOmitted from './en/attachment-pdf-omitted.md?raw'
 import enExtract from './en/extract.md?raw'
 import enTidy from './en/tidy.md?raw'
 import enRetag from './en/retag.md?raw'
@@ -57,6 +63,9 @@ const ko = {
   'search-keywords': clean(koSearchKeywords),
   'search-keywords-fallback': clean(koSearchKeywordsFallback),
   attachments: clean(koAttachments),
+  'attachment-pdf': clean(koAttachmentPdf),
+  'attachment-pdf-carried': clean(koAttachmentPdfCarried),
+  'attachment-pdf-omitted': clean(koAttachmentPdfOmitted),
   extract: clean(koExtract),
   tidy: clean(koTidy),
   retag: clean(koRetag),
@@ -79,6 +88,9 @@ const en: Record<PromptName, string> = {
   'search-keywords': clean(enSearchKeywords),
   'search-keywords-fallback': clean(enSearchKeywordsFallback),
   attachments: clean(enAttachments),
+  'attachment-pdf': clean(enAttachmentPdf),
+  'attachment-pdf-carried': clean(enAttachmentPdfCarried),
+  'attachment-pdf-omitted': clean(enAttachmentPdfOmitted),
   extract: clean(enExtract),
   tidy: clean(enTidy),
   retag: clean(enRetag),

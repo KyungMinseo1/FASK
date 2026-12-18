@@ -26,7 +26,111 @@ export function normalizeEndpoint(value: string): string {
 }
 export type WireMessage = {
   role: 'user' | 'assistant' | 'system'
-  content: string | { type: string; text?: string; image_url?: { url: string } }[]
+  content:
+    | string
+    | { type: string; text?: string; image_url?: { url: string }; file?: { filename: string; file_data: string } }[]
+}
+export const PDF_UNSUPPORTED =
+  '선택한 모델 또는 API가 PDF 입력을 지원하지 않습니다. PDF를 지원하는 모델을 선택해 주세요.'
+export const PDF_TOO_LARGE = 'API가 PDF 크기 한도를 넘었다고 응답했습니다. 더 작은 PDF로 다시 시도해 주세요.'
+export const PDF_CONTEXT =
+  'PDF 내용이 모델의 컨텍스트 한도를 넘었습니다. 페이지 수를 줄인 PDF나 더 긴 컨텍스트를 지원하는 모델을 사용해 주세요.'
+export const PDF_CORRUPT =
+  'API가 PDF를 읽지 못했습니다. 파일이 손상되었거나 암호로 보호되어 있지 않은지 확인해 주세요.'
+export const PDF_FAILED =
+  'API가 PDF가 포함된 요청을 처리하지 못했습니다. 모델의 PDF 지원 여부와 파일을 확인해 주세요.'
+export const PDF_ERRORS = [PDF_UNSUPPORTED, PDF_TOO_LARGE, PDF_CONTEXT, PDF_CORRUPT, PDF_FAILED] as const
+
+const CONTEXT_CODES = ['context_length_exceeded', 'context_window_exceeded']
+const TOO_LARGE_CODES = ['file_too_large', 'request_too_large', 'payload_too_large', 'request_entity_too_large']
+const CORRUPT_CODES = ['invalid_pdf', 'corrupted_file', 'file_corrupted', 'unreadable_file', 'password_protected']
+const UNSUPPORTED_CODES = ['unsupported_file_type', 'unsupported_content_type', 'unsupported_media_type', 'unsupported_file']
+
+/**
+ * The user-facing message for a provider error on a request carrying a PDF; null when the error is
+ * about something else (an unrelated parameter or another content part). Order: explicit code,
+ * error parameter, HTTP status, message pattern, generic PDF failure. `partType` names the type of
+ * request part `messages[m].content[p]`.
+ */
+export function pdfError(
+  status: number | null,
+  body: string,
+  partType: (message: number, part: number) => string | undefined = () => undefined
+): string | null {
+  let codes: string[] = []
+  let param = ''
+  let detail = body
+  try {
+    const obj: unknown = JSON.parse(body)
+    if (obj && typeof obj === 'object') {
+      const o = obj as Record<string, unknown>
+      const e = o.error ?? o
+      if (typeof e === 'string') detail = e
+      else if (e && typeof e === 'object') {
+        const err = e as Record<string, unknown>
+        codes = [err.code, err.type].filter((s): s is string => typeof s === 'string').map((s) => s.toLowerCase())
+        param = typeof err.param === 'string' ? err.param : ''
+        detail = [err.message, o.message, o.detail].filter((s): s is string => typeof s === 'string').join(' ')
+      }
+    }
+  } catch {
+    /* Not JSON: the body itself is the detail. */
+  }
+  if (codes.some((c) => CONTEXT_CODES.includes(c))) return PDF_CONTEXT
+  if (codes.some((c) => TOO_LARGE_CODES.includes(c))) return PDF_TOO_LARGE
+  if (codes.some((c) => CORRUPT_CODES.includes(c))) return PDF_CORRUPT
+  if (codes.some((c) => UNSUPPORTED_CODES.includes(c))) return PDF_UNSUPPORTED
+  let mentionsPdf = false
+  if (param) {
+    if (!/messages|content|file/i.test(param)) return null
+    const at = /messages\[(\d+)\]\.content\[(\d+)\]/.exec(param)
+    const type = at ? partType(Number(at[1]), Number(at[2])) : undefined
+    if (type !== undefined && type !== 'file') return null
+    if (/content\[\d+\]\.type$/.test(param)) return PDF_UNSUPPORTED
+    if (/file_data|\.file(\.|$)/.test(param)) mentionsPdf = true
+  }
+  if (status === 413) return PDF_TOO_LARGE
+  if (status === 415) return PDF_UNSUPPORTED
+  mentionsPdf ||= /\bpdf\b|\bfile\b|document/i.test(detail)
+  if (/context[ _-]?length|context window|maximum context|too many tokens|token limit|prompt is too long/i.test(detail))
+    return PDF_CONTEXT
+  if (mentionsPdf && /too large|size limit|exceeds? (the )?(maximum|max|allowed) (file )?size|\b\d+\s?mb\b/i.test(detail))
+    return PDF_TOO_LARGE
+  if (
+    mentionsPdf &&
+    /corrupt|damaged|encrypted|password|not a valid pdf|invalid pdf|(could not|unable to|failed to) (parse|read|process|decode|extract) (the )?(pdf|file|document)/i.test(
+      detail
+    )
+  )
+    return PDF_CORRUPT
+  if (
+    mentionsPdf &&
+    /not support|unsupported|does not (accept|allow)|supported values|invalid value|unknown (variant|type)|not (allowed|permitted)/i.test(
+      detail
+    )
+  )
+    return PDF_UNSUPPORTED
+  return PDF_FAILED
+}
+
+/** At most `max` bytes of a response body, then the rest is cancelled; '' when there is none or reading fails. */
+async function readLimited(res: Response, max: number): Promise<string> {
+  if (!res.body) return ''
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < max) {
+      const { value, done } = await reader.read()
+      if (done) break
+      chunks.push(value.subarray(0, max - size))
+      size += Math.min(value.length, max - size)
+    }
+    await reader.cancel()
+  } catch {
+    return ''
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
 }
 export async function localModels(endpoint: string, key: string): Promise<string[]> {
   const res = await fetch(`${normalizeEndpoint(endpoint)}/models`, {
@@ -95,18 +199,37 @@ export async function streamChat(
       )
     }
   }
+  const hasFile = messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'file'))
+  const partType = (m: number, p: number): string | undefined => {
+    const content = messages[m]?.content
+    return Array.isArray(content) ? content[p]?.type : undefined
+  }
+  let retried = false
   let res = await send(!noUsageOption.has(base))
   if (res.status === 400 && !noUsageOption.has(base)) {
     noUsageOption.add(base)
+    retried = true
     await res.body?.cancel()
     res = await send(false)
   }
-  if (!res.ok) throw statusError(res.status)
+  if (!res.ok) {
+    if (hasFile && [400, 413, 415, 422].includes(res.status)) {
+      // The provider body is read (bounded) only to classify it; it is never logged.
+      const message = pdfError(res.status, await readLimited(res, 4096), partType)
+      if (message) {
+        // The 400 was about the PDF, not stream_options; keep asking with usage next time.
+        if (retried) noUsageOption.delete(base)
+        throw new Error(message)
+      }
+    }
+    throw statusError(res.status)
+  }
   if (!res.body) throw new Error('응답 스트림이 없습니다.')
   const reader = res.body.getReader(),
     decoder = new TextDecoder()
   let buffer = '',
-    completed = false
+    completed = false,
+    received = false
   let usage: { input: number; output: number } | null = null
   const event = (block: string): void => {
     const data = block
@@ -130,17 +253,23 @@ export async function streamChat(
     } catch {
       throw new Error('프록시의 스트림 형식을 읽을 수 없습니다.')
     }
-    if (item.error)
+    if (item.error) {
+      const message =
+        hasFile && !received ? pdfError(null, JSON.stringify({ error: item.error }), partType) : null
       throw new Error(
-        '프록시가 추론 오류를 반환했습니다. OpenAI compatible API에서 연결 상태를 확인해 주세요.'
+        message ?? '프록시가 추론 오류를 반환했습니다. OpenAI compatible API에서 연결 상태를 확인해 주세요.'
       )
+    }
     if (item.usage && typeof item.usage === 'object')
       usage = {
         input: Number(item.usage.prompt_tokens) || 0,
         output: Number(item.usage.completion_tokens) || 0
       }
     const choice = item.choices?.[0]
-    if (typeof choice?.delta?.content === 'string') delta(choice.delta.content, item.model)
+    if (typeof choice?.delta?.content === 'string') {
+      received = true
+      delta(choice.delta.content, item.model)
+    }
     if (choice?.finish_reason) {
       if (choice.finish_reason === 'length')
         throw new Error('모델의 출력 한도에 도달했습니다. 부분 답변을 저장했습니다.')

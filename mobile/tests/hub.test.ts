@@ -164,6 +164,34 @@ describe('identity-only hub client without persistent cache', () => {
     c.close()
   })
 
+  it('refuses to send a PDF to a PC whose snapshot does not accept one', async () => {
+    const pdf = { name: 'a.pdf', data: 'data:application/pdf;base64,JVBERi0xLjQ=' }
+    for (const accepts of [false, true]) {
+      const paths: string[] = []
+      const bodies: string[] = []
+      const transport: HubTransport<HubIdentity> = {
+        async request(_identity, _address, _method, path, body) {
+          paths.push(path)
+          if (path === '/rpc/snapshot')
+            return ok(accepts ? { ...snapshot('profile'), pdfInput: true } : snapshot('profile'))
+          bodies.push(body ?? '')
+          return ok({ questionId: 'q1', turnId: 't1' })
+        },
+        openEvents: () => new Promise(() => {})
+      }
+      const { c } = memoryClient(transport)
+      await c.snapshot()
+      if (accepts) {
+        await c.ask({ ...askInput('pdf'), pdf })
+        expect(bodies[0]).toContain('"pdf"')
+      } else {
+        await expect(c.ask({ ...askInput('pdf'), pdf })).rejects.toThrow(/최신 버전/)
+        expect(paths).not.toContain('/rpc/ask')
+      }
+      c.close()
+    }
+  })
+
   it('moveQuestion posts move-question with id and project', async () => {
     const calls: [string, unknown][] = []
     const transport: HubTransport<HubIdentity> = {

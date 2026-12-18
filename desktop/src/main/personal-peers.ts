@@ -42,7 +42,7 @@ const RELAY_STAGGER_MS = 2_000
 const PROBE_MS = 30_000
 const RETRY_MS = [1000, 2000, 5000, 10000]
 /** A host that streams this much without an event boundary is cut off (memory exhaustion). */
-const MAX_EVENT_BUFFER = 32 * 1024 * 1024
+export const MAX_EVENT_BUFFER = 32 * 1024 * 1024
 
 export function eventBuffer(limit: number, onBlock: (block: string) => void): (chunk: string) => boolean {
   const parts: string[] = []

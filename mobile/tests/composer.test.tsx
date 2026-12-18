@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AskInput, KnowledgeApi, StreamEvent, TurnState } from '@desktop/preload/personal'
+import type { AskInput, KnowledgeApi, Question, StreamEvent, TurnState } from '@desktop/preload/personal'
 import { ApiContext } from '@desktop/renderer/src/personal/api'
 import Composer from '@desktop/renderer/src/personal/Composer'
 import { clearMemoryDrafts } from '@desktop/renderer/src/personal/composer-draft'
@@ -459,5 +459,79 @@ describe('Composer draft', () => {
     expect(question(0).value).toBe('B초안')
     expect(question(1).value).toBe('B초안')
     expect(screen.getByText('실패')).toBeTruthy()
+  })
+
+  it('sends an attached PDF on its own and allows one PDF per selection', async () => {
+    const hub = fakeHub()
+    mount(hub, { draft: 'memory' })
+    fireEvent.change(fileInput(), {
+      target: { files: [new File(['%PDF-1.4\n%m'], 'paper.pdf', { type: 'application/pdf' })] }
+    })
+    await flush()
+    expect(screen.getByText('paper.pdf')).toBeTruthy()
+    await send()
+    await flush()
+    expect(hub.asks[0].pdf?.name).toBe('paper.pdf')
+    expect(hub.asks[0].pdf?.data.startsWith('data:application/pdf;base64,JVBERi0')).toBe(true)
+    cleanup()
+    mount(fakeHub(), { draft: 'memory' })
+    fireEvent.change(fileInput(), {
+      target: {
+        files: [
+          new File(['%PDF-1.4\n%a'], 'a.pdf', { type: 'application/pdf' }),
+          new File(['%PDF-1.4\n%b'], 'b.pdf', { type: 'application/pdf' })
+        ]
+      }
+    })
+    await flush()
+    expect(screen.getByText('PDF는 한 번에 하나만 첨부해 주세요.')).toBeTruthy()
+  })
+
+  it('previews the carried PDF and sends carryPdf only when the user turns it off', async () => {
+    const recentQuestion = {
+      id: 'q1',
+      projectId: 'p',
+      turns: [
+        {
+          id: 't0',
+          raw: '요약',
+          sent: '요약',
+          answer: '답',
+          model: 'm',
+          status: 'completed',
+          revision: 1,
+          documents: [],
+          pdf: { name: 'a.pdf', id: `${'a'.repeat(64)}.pdf`, size: 10 }
+        }
+      ]
+    } as unknown as Question
+    const hub = fakeHub()
+    mount(hub, { questionId: 'q1', recentQuestion })
+    expect(screen.getByText('이전 PDF a.pdf 함께 보냄')).toBeTruthy()
+    fireEvent.click(screen.getByText('재첨부 끄기'))
+    expect(screen.getByText('이전 PDF a.pdf 보내지 않음')).toBeTruthy()
+    type('후속')
+    await send()
+    await flush()
+    expect(hub.asks[0].carryPdf).toBe(false)
+    cleanup()
+    const other = fakeHub()
+    mount(other, { questionId: 'q1', recentQuestion })
+    type('후속')
+    await send()
+    await flush()
+    expect('carryPdf' in other.asks[0]).toBe(false)
+    cleanup()
+    // The visualize follow-up honors the chip's choice too.
+    const visual = fakeHub()
+    mount(visual, { questionId: 'q1', recentQuestion })
+    fireEvent.click(screen.getByText('재첨부 끄기'))
+    await act(async () => fireEvent.click(screen.getByText('시각화로 보기')))
+    await flush()
+    expect(visual.asks[0].carryPdf).toBe(false)
+    cleanup()
+    // A screen that shows a finished conversation passes it without a live turn to restore.
+    mount(fakeHub(), { questionId: 'q1', conversation: recentQuestion })
+    expect(screen.getByText('이전 PDF a.pdf 함께 보냄')).toBeTruthy()
   })
 })

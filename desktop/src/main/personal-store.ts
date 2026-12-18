@@ -11,6 +11,7 @@ import {
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import type {
+  PdfRef,
   Concept,
   ConceptLevel,
   ConceptRole,
@@ -26,7 +27,8 @@ import type {
   UsageDay,
   Workspace
 } from '../preload/personal'
-import { mergeLegacyQuestions, questionImages, type LegacyQuestion } from '../shared/questions'
+import { mergeLegacyQuestions, questionImages, questionPdfs, type LegacyQuestion } from '../shared/questions'
+import { MAX_PDF_BYTES, PDF_INVALID, PDF_PREFIX, pdfDataBytes, validPdf } from '../shared/pdf'
 import { defaultAvatar, validAvatar, type AvatarSpec } from '../shared/avatar'
 import { t } from '../shared/i18n'
 import {
@@ -700,6 +702,13 @@ export class PersonalStore {
       )
       .get(id)
   }
+  isPdfReferenced(id: string): boolean {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM records, json_each(records.data, '$.turns') AS t WHERE records.kind='question' AND json_extract(t.value, '$.pdf.id') = ? LIMIT 1"
+      )
+      .get(id)
+  }
   /** Questions of `profile` with a turn attached to image `id`; SQLite scans the JSON, JS parses only matches. */
   imageQuestions(id: string, profile = this.active): Question[] {
     return this.db
@@ -1044,6 +1053,7 @@ export class PersonalStore {
     )
     const removedQuestions = new Set(questions.map((q) => q.id))
     const images = new Set(questions.flatMap(questionImages))
+    const pdfs = new Set(questions.flatMap(questionPdfs))
     this.db.exec('BEGIN')
     try {
       for (const q of questions) {
@@ -1107,6 +1117,7 @@ export class PersonalStore {
       throw e
     }
     for (const image of images) if (!this.isImageReferenced(image)) this.deleteImage(image)
+    for (const id of pdfs) if (!this.isPdfReferenced(id)) this.deletePdf(id)
   }
   snapshot(): Omit<Snapshot, 'device'> {
     const questions = this.list<Question>('question').sort((a, b) =>
@@ -1116,6 +1127,7 @@ export class PersonalStore {
     let storageBytes = 0
     for (const path of paths)
       for (const file of [this.imagePath(path), this.displayPath(path)]) storageBytes += this.fileSize(file)
+    for (const id of new Set(questions.flatMap(questionPdfs))) storageBytes += this.fileSize(this.pdfPath(id))
     return {
       profile: this.profile(),
       workspaces: this.list('workspace'),
@@ -1178,6 +1190,48 @@ export class PersonalStore {
       this.fileSizes.delete(file)
       if (existsSync(file)) unlinkSync(file)
     }
+  }
+  pdfPath(id: string): string {
+    if (!/^[a-f0-9]{64}\.pdf$/.test(id)) throw new Error('잘못된 PDF ID입니다.')
+    return join(this.root, 'attachments', id)
+  }
+  /** Stores a PDF data URL under its content hash; idempotent. */
+  savePdf(data: string): string {
+    if (pdfDataBytes(data) === null) throw new Error(PDF_INVALID)
+    const bytes = Buffer.from(data.slice(PDF_PREFIX.length), 'base64')
+    const id = `${createHash('sha256').update(bytes).digest('hex')}.pdf`
+    mkdirSync(join(this.root, 'attachments'), { recursive: true })
+    const path = this.pdfPath(id)
+    if (!existsSync(path)) {
+      writeFileSync(`${path}.tmp`, bytes)
+      renameSync(`${path}.tmp`, path)
+    }
+    return id
+  }
+  /** Reads a stored PDF for a model or a backup, verifying size, signature, hash and name against `ref`. */
+  loadPdf(ref: PdfRef): { state: 'ok'; data: string } | { state: 'missing' } | { state: 'invalid' } {
+    const path = this.pdfPath(ref.id)
+    let bytes: Buffer
+    try {
+      bytes = readFileSync(path)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { state: 'missing' }
+      throw e
+    }
+    if (
+      bytes.length !== ref.size ||
+      bytes.length > MAX_PDF_BYTES ||
+      bytes.subarray(0, 5).toString('latin1') !== '%PDF-' ||
+      `${createHash('sha256').update(bytes).digest('hex')}.pdf` !== ref.id
+    )
+      return { state: 'invalid' }
+    const data = PDF_PREFIX + bytes.toString('base64')
+    return validPdf({ name: ref.name, data }) ? { state: 'ok', data } : { state: 'invalid' }
+  }
+  deletePdf(id: string): void {
+    const path = this.pdfPath(id)
+    this.fileSizes.delete(path)
+    if (existsSync(path)) unlinkSync(path)
   }
   removeAttachment(questionId: string, turnId: string): void {
     const turn = this.record<Question>('question', questionId).turns.find((t) => t.id === turnId)

@@ -67,13 +67,17 @@ export function questionSearchText(q: Question): string {
       t.raw,
       t.sent,
       t.answer,
-      ...t.documents.flatMap((d) => [d.name, d.text])
+      ...t.documents.flatMap((d) => [d.name, d.text]),
+      t.pdf?.name ?? ''
     ]),
     q.memo
   ].join(' ')
 }
 export function questionImages(q: Question): string[] {
   return q.turns.flatMap((t) => (t.attachment ? [t.attachment] : []))
+}
+export function questionPdfs(q: Question): string[] {
+  return q.turns.flatMap((t) => (t.pdf ? [t.pdf.id] : []))
 }
 export function recommend(raw: string, hasImage: boolean): RouteResult {
   if (!raw.trim())
@@ -98,6 +102,12 @@ export function recommend(raw: string, hasImage: boolean): RouteResult {
       : '짧은 설명·확인 요청으로 추정했습니다. (로컬 규칙)',
     source: 'local'
   }
+}
+/** A request that carries a PDF is always answered by the deep model under auto routing. */
+export const PDF_ROUTE: RouteResult = {
+  complexity: 'complex',
+  reason: 'PDF 문서는 깊은 모델로 답변합니다. (로컬 규칙)',
+  source: 'local'
 }
 /** The model `ask` sends when settings.routing is 'auto'. */
 export function routedModel(

@@ -22,9 +22,9 @@ let notify: ((p: string, proj: string, s: ComposerFilesState) => void) | null = 
 let n = 0
 let id = ''
 
-const A: ComposerFiles = { image: '', documents: [{ name: 'a.txt', text: 'A' }] }
-const B: ComposerFiles = { image: '', documents: [{ name: 'b.txt', text: 'B' }] }
-const C: ComposerFiles = { image: '', documents: [{ name: 'c.txt', text: 'C' }] }
+const A: ComposerFiles = { image: '', pdf: null, documents: [{ name: 'a.txt', text: 'A' }] }
+const B: ComposerFiles = { image: '', pdf: null, documents: [{ name: 'b.txt', text: 'B' }] }
+const C: ComposerFiles = { image: '', pdf: null, documents: [{ name: 'c.txt', text: 'C' }] }
 
 const settle = () => new Promise((r) => setTimeout(r, 0))
 const push = (state: ComposerFilesState) => notify?.('u', id, state)
@@ -188,7 +188,7 @@ describe('composer draft (persist)', () => {
   it('clears text only while unchanged and restores it only while empty', () => {
     const { d } = subscribe()
     const key = `fask:draft:u:${id}`
-    const sent = { raw: '보낸 질문', image: '', documents: [] }
+    const sent = { raw: '보낸 질문', image: '', pdf: null, documents: [] }
     localStorage.setItem(key, '보낸 질문')
     d.clearIfSent(sent)
     expect(localStorage.getItem(key)).toBeNull()

@@ -17,6 +17,8 @@ import {
 } from '../src/main/compute'
 import { validResponse, type JevRequest } from '../src/main/jev-api'
 import type { WireMessage } from '../src/main/local-api'
+import { MAX_EVENT_BUFFER, eventBuffer } from '../src/main/personal-peers'
+import { MAX_BINARY_CHARS, PDF_PREFIX } from '../src/shared/pdf'
 
 /** Lets queued replies (promise chains and zero-delay timers) settle. */
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
@@ -323,4 +325,51 @@ test('sanitizers rebuild messages and Jev requests and reject anything else', ()
     sanitizeJevRequest({ state: 1, questions: { a: { type: 'noul', instructions: 'x', extra: 1 } }, model: 'y' }),
     { state: 1, questions: { a: { type: 'noul', instructions: 'x' } } }
   )
+})
+
+test('sanitizer accepts one valid PDF file part within the binary cap', () => {
+  const sigData = PDF_PREFIX + Buffer.from('%PDF-1.4\n%sig').toString('base64')
+  const file = (data = sigData, extra = {}) => ({ type: 'file', file: { filename: 'a.pdf', file_data: data, ...extra } })
+  assert.deepEqual(
+    sanitizeMessages([{ role: 'user', content: [{ type: 'text', text: 'q' }, file(sigData, { extra: 1 })] }]),
+    [{ role: 'user', content: [{ type: 'text', text: 'q' }, file()] }]
+  )
+  assert.equal(sanitizeMessages([{ role: 'user', content: [file(), file()] }]), null)
+  assert.equal(
+    sanitizeMessages([
+      { role: 'user', content: [file()] },
+      { role: 'user', content: [file()] }
+    ]),
+    null
+  )
+  for (const bad of [
+    sigData.replace('application/pdf', 'application/octet-stream'),
+    PDF_PREFIX + Buffer.from('hello').toString('base64'),
+    sigData.slice(0, -1) + '!'
+  ])
+    assert.equal(sanitizeMessages([{ role: 'user', content: [file(bad)] }]), null)
+
+  const big = PDF_PREFIX + 'JVBERi0x' + 'A'.repeat(15_000_000 - 8)
+  const image = (extra = 0) => ({
+    type: 'image_url',
+    image_url: { url: 'data:image/png;base64,' + 'A'.repeat(MAX_BINARY_CHARS - big.length - 22 + extra) }
+  })
+  assert.notEqual(sanitizeMessages([{ role: 'user', content: [image(), file(big)] }]), null)
+  assert.equal(sanitizeMessages([{ role: 'user', content: [image(1), file(big)] }]), null)
+
+  // Worst case on the wire: control characters escape to 6 chars each in JSON.
+  const messages = [
+    { role: 'system', content: '\u0001'.repeat(MAX_TEXT_CHARS - 1) },
+    { role: 'user', content: [{ type: 'text', text: 'q' }, image(), file(big)] }
+  ]
+  assert.notEqual(sanitizeMessages(messages), null)
+  const chunk = `event: compute\ndata: ${JSON.stringify({
+    id: randomUUID(),
+    ticket: 'x'.repeat(24),
+    op: { kind: 'stream', model: 'deep-model', messages, reasoningEffort: 'high' }
+  })}\n\n`
+  assert.ok(chunk.length <= MAX_EVENT_BUFFER, `${chunk.length} > ${MAX_EVENT_BUFFER}`)
+  const blocks: string[] = []
+  assert.equal(eventBuffer(MAX_EVENT_BUFFER, (b) => blocks.push(b))(chunk), true)
+  assert.equal(blocks.length, 1)
 })

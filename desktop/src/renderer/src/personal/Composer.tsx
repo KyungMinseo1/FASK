@@ -7,6 +7,7 @@ import type {
   Reference,
   RouteResult,
   Question,
+  PdfAttachment,
   TextAttachment,
   TurnState
 } from '../../../preload/personal'
@@ -14,6 +15,7 @@ import {
   applyDelta,
   lastTurn,
   reconcileTurnState,
+  PDF_ROUTE,
   recommend,
   routedModel,
   type LiveAnswer
@@ -28,7 +30,9 @@ import { useApi } from './api'
 import { hasViz, stripViz } from '../../../shared/viz-source'
 import { useT } from '../../../shared/i18n/react'
 import { sameFiles } from '../../../shared/composer-files'
+import { planPdf, pdfSent } from '../../../shared/pdf'
 import { composerDraft, type DraftContent, type DraftMode } from './composer-draft'
+import PdfNotice from './PdfNotice'
 
 // personal.ts `ask` throws these before recordAsk stores anything; every other failure is
 // treated as "result unknown" (the hub wraps handler errors as HTTP 400 either way).
@@ -40,7 +44,10 @@ const REJECTED = [
   '텍스트 첨부는 최대 5개, 전체 100,000자까지 지원합니다.',
   '같은 요청 ID로 다른 내용을 보낼 수 없습니다.',
   '모델 이름이 잘못되었습니다.',
-  '추론 강도가 잘못되었습니다.'
+  '추론 강도가 잘못되었습니다.',
+  'PDF 첨부 형식이나 크기를 확인해 주세요. (PDF 1개, 15MB까지)',
+  'PDF와 이미지를 합친 첨부가 너무 큽니다. 이미지를 줄이거나 PDF만 보내 주세요.',
+  'PDF를 보내려면 연결된 PC의 FASK를 최신 버전으로 업데이트해 주세요.'
 ]
 const EFFORTS: { value: ReasoningEffort; label: string }[] = [
   { value: 'low', label: '낮음' },
@@ -57,6 +64,8 @@ interface Props {
   /** Question to continue; omitted for a new question. */
   questionId?: string
   recentQuestion?: Question
+  /** The continued conversation when it is not passed as recentQuestion; previews which PDF a follow-up carries. */
+  conversation?: Question
   onCapture?: () => Promise<string>
   /** New ink enables capture; clearing ink keeps the user's current capture choice. */
   hasInk?: boolean
@@ -86,6 +95,7 @@ export default function Composer({
   autoFocus = true,
   questionId,
   recentQuestion,
+  conversation = recentQuestion,
   onCapture,
   hasInk = false,
   onSaved,
@@ -163,9 +173,10 @@ export default function Composer({
   const [includeCapture, setIncludeCapture] = useState(() => !mountFiles?.image && hasInk)
   const [capturing, setCapturing] = useState(false)
   const [documents, setDocuments] = useState<TextAttachment[]>(mountFiles?.documents ?? [])
+  const [pdf, setPdf] = useState<PdfAttachment | null>(mountFiles?.pdf ?? null)
   // Latest values this Composer shows or has just asked React to show. Written before each state update
   // below, so handlers and subscriptions never compare against a render that is behind.
-  const current = useRef({ raw, image, documents })
+  const current = useRef({ raw, image, pdf, documents })
   /** Shows a question text; a changed text drops the refine review. */
   const showRaw = (text: string): void => {
     if (text === current.current.raw) return
@@ -175,10 +186,17 @@ export default function Composer({
   }
   /** Shows attachments; an attached image wins over the screen capture, as in attach(). */
   const showFiles = (files: ComposerFiles | null): void => {
-    const next = { image: files?.image ?? '', documents: files?.documents ?? [] }
-    if (sameFiles({ image: current.current.image, documents: current.current.documents }, next)) return
+    const next = { image: files?.image ?? '', pdf: files?.pdf ?? null, documents: files?.documents ?? [] }
+    if (
+      sameFiles(
+        { image: current.current.image, pdf: current.current.pdf, documents: current.current.documents },
+        next
+      )
+    )
+      return
     current.current = { ...current.current, ...next }
     setImage(next.image)
+    setPdf(next.pdf)
     setDocuments(next.documents)
     setRefined('')
     if (next.image) setIncludeCapture(false)
@@ -200,7 +218,21 @@ export default function Composer({
   const sentDraft = useRef<DraftContent | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const canRefine = !!raw.trim() || !!image || documents.length > 0
-  const hasInput = canRefine || (!!onCapture && includeCapture)
+  const hasInput = canRefine || !!pdf || (!!onCapture && includeCapture)
+  // undefined follows the conversation's recorded choice; set only by this composer's carry chip.
+  const [carryChoice, setCarryChoice] = useState<boolean | undefined>(undefined)
+  const [carryFor, setCarryFor] = useState(questionId)
+  if (carryFor !== questionId) {
+    setCarryFor(questionId)
+    setCarryChoice(undefined)
+  }
+  // The answering PC decides with its own history; this preview cannot know the capture size yet.
+  const pdfPlan = planPdf(
+    !!pdf,
+    questionId && conversation?.id === questionId ? conversation.turns : [],
+    image.length,
+    carryChoice
+  )
   // Per-question knowledge injection; the settings scope supplies the default.
   const [useMemory, setUseMemory] = useState(settings.memoryScope !== 'off')
   const imageInput = !!image || (!!onCapture && includeCapture)
@@ -234,6 +266,8 @@ export default function Composer({
       const parsed = await Promise.all(files.map(readAttachment))
       if (parsed.filter((f) => f.image).length > 1)
         throw new Error(t('이미지는 한 번에 한 장씩 첨부해 주세요.'))
+      const pdfs = parsed.flatMap((f) => (f.pdf ? [f.pdf] : []))
+      if (pdfs.length > 1) throw new Error(t('PDF는 한 번에 하나만 첨부해 주세요.'))
       const textFiles = [
         ...current.current.documents,
         ...parsed.flatMap((f) => (f.document ? [f.document] : []))
@@ -241,7 +275,8 @@ export default function Composer({
       if (textFiles.length > 5 || textFiles.reduce((sum, d) => sum + d.text.length, 0) > 100000)
         throw new Error(t('텍스트 첨부는 최대 5개, 전체 100,000자까지 지원합니다.'))
       const picture = parsed.find((f) => f.image)?.image
-      putFiles({ image: picture ?? current.current.image, documents: textFiles })
+      // A new PDF replaces the one shown; other files keep it.
+      putFiles({ image: picture ?? current.current.image, pdf: pdfs[0] ?? current.current.pdf, documents: textFiles })
       setRefined('')
     } catch (e) {
       setError(errorText(e))
@@ -488,6 +523,8 @@ export default function Composer({
     }
     if (op !== operation.current) return
     setUnresolved(false)
+    // The choice now lives on the recorded turn's carryPdf.
+    setCarryChoice(undefined)
     const { questionId: qid, turnId } = result
     question.current = qid
     turn.current = turnId
@@ -521,11 +558,13 @@ export default function Composer({
       model: choosing ? model : autoModel,
       ...(pinned && !manual ? { pinModel: true } : {}),
       documents: [...now.documents],
+      ...(now.pdf ? { pdf: now.pdf } : {}),
+      ...(carryChoice !== undefined ? { carryPdf: carryChoice } : {}),
       useMemory,
       ...(effort ? { reasoningEffort: effort } : {}),
       ...(visualize ? { visualize: true } : {})
     }
-    sentDraft.current = { raw: now.raw, image: now.image, documents: [...now.documents] }
+    sentDraft.current = { raw: now.raw, image: now.image, pdf: now.pdf, documents: [...now.documents] }
     begin()
     let outgoingImage = now.image || undefined
     let annotated = false
@@ -576,6 +615,7 @@ export default function Composer({
       documents: [],
       useMemory,
       ...(effort ? { reasoningEffort: effort } : {}),
+      ...(carryChoice !== undefined ? { carryPdf: carryChoice } : {}),
       visualize: true,
       requestId: crypto.randomUUID()
     })
@@ -594,8 +634,12 @@ export default function Composer({
     if (pending.current && !busy) void submit(pending.current)
   }
   const localRoute = recommend(raw, imageInput)
-  const routing =
-    jevRoute && jevRoute.raw === raw && jevRoute.image === imageInput ? jevRoute.route : localRoute
+  const routing = pdfSent(pdfPlan)
+    ? PDF_ROUTE
+    : jevRoute && jevRoute.raw === raw && jevRoute.image === imageInput
+      ? jevRoute.route
+      : localRoute
+  const liveTurn = recentQuestion?.turns.find((x) => x.id === live.turnId)
   const autoModel = routedModel(settings, routing.complexity)
   const complexityLabel =
     routing.complexity === 'complex'
@@ -695,10 +739,11 @@ export default function Composer({
           )}
           {onReference && !running && (
             <ReferenceChips
-              references={recentQuestion?.turns.find((x) => x.id === live.turnId)?.references}
+              references={liveTurn?.references}
               onReference={onReference}
             />
           )}
+          {liveTurn?.pdfCarry && !liveTurn.pdfCarry.sent && <PdfNotice carry={liveTurn.pdfCarry} />}
         </div>
       )}
       <input
@@ -737,13 +782,13 @@ export default function Composer({
           <img src={image} alt={t('전송할 캡처')} />
           <button
             disabled={locked}
-            onClick={() => putFiles({ image: '', documents: current.current.documents })}
+            onClick={() => putFiles({ image: '', pdf: current.current.pdf, documents: current.current.documents })}
           >
             {t('이미지 제거')}
           </button>
         </div>
       )}
-      {documents.length > 0 && (
+      {(documents.length > 0 || pdf || pdfPlan.kind === 'carry' || pdfPlan.kind === 'off') && (
         <div className="document-chips">
           {documents.map((d, index) => (
             <span key={`${d.name}:${index}`}>
@@ -755,6 +800,7 @@ export default function Composer({
                 onClick={() =>
                   putFiles({
                     image: current.current.image,
+                    pdf: current.current.pdf,
                     documents: current.current.documents.filter((_, i) => i !== index)
                   })
                 }
@@ -763,6 +809,39 @@ export default function Composer({
               </button>
             </span>
           ))}
+          {pdf && (
+            <span>
+              <Icon name="file" size={14} />
+              {pdf.name}
+              <button
+                aria-label={t('{{name}} 제거', { name: pdf.name })}
+                disabled={locked}
+                onClick={() =>
+                  putFiles({ image: current.current.image, pdf: null, documents: current.current.documents })
+                }
+              >
+                <Icon name="close" size={12} />
+              </button>
+            </span>
+          )}
+          {pdfPlan.kind === 'carry' && (
+            <span>
+              <Icon name="file" size={14} />
+              {t('이전 PDF {{name}} 함께 보냄', { name: pdfPlan.ref.name })}
+              <button disabled={locked} onClick={() => setCarryChoice(false)}>
+                {t('재첨부 끄기')}
+              </button>
+            </span>
+          )}
+          {pdfPlan.kind === 'off' && (
+            <span>
+              <Icon name="file" size={14} />
+              {t('이전 PDF {{name}} 보내지 않음', { name: pdfPlan.ref.name })}
+              <button disabled={locked} onClick={() => setCarryChoice(true)}>
+                {t('다시 보내기')}
+              </button>
+            </span>
+          )}
         </div>
       )}
       {refined && (
@@ -859,7 +938,7 @@ export default function Composer({
               onChange={(e) => {
                 setIncludeCapture(e.target.checked)
                 if (e.target.checked && current.current.image)
-                  putFiles({ image: '', documents: current.current.documents })
+                  putFiles({ image: '', pdf: current.current.pdf, documents: current.current.documents })
               }}
             />
             {t('화면 캡처 포함')}
