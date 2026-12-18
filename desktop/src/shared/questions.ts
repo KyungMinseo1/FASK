@@ -67,13 +67,17 @@ export function questionSearchText(q: Question): string {
       t.raw,
       t.sent,
       t.answer,
-      ...t.documents.flatMap((d) => [d.name, d.text])
+      ...t.documents.flatMap((d) => [d.name, d.text]),
+      t.pdf?.name ?? ''
     ]),
     q.memo
   ].join(' ')
 }
 export function questionImages(q: Question): string[] {
   return q.turns.flatMap((t) => (t.attachment ? [t.attachment] : []))
+}
+export function questionPdfs(q: Question): string[] {
+  return q.turns.flatMap((t) => (t.pdf ? [t.pdf.id] : []))
 }
 export function recommend(raw: string, hasImage: boolean): RouteResult {
   if (!raw.trim())

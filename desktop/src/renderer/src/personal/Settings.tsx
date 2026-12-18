@@ -684,7 +684,9 @@ export default function Settings({
       <section>
         <h3>{t('백업과 복원')}</h3>
         <p>
-          {t('질문, 개념, 이미지를 백업합니다. 설정과 접속 키는 포함하지 않습니다.')}
+          {t(
+            '질문, 개념, 이미지, PDF를 백업합니다. 설정과 접속 키는 포함하지 않습니다. PDF가 들어 있는 백업은 이 버전 이상의 FASK에서만 복원할 수 있습니다.'
+          )}
         </p>
         <div className="button-row">
           <button disabled={busy} onClick={() => void run(() => window.fask.backup(), t('백업 창을 닫았습니다.'))}>

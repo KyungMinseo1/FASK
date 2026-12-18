@@ -780,6 +780,7 @@ test('writeBackupFile streams the same backup JSON.stringify would produce', () 
         questions: store.list<Question>('question').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       },
       images: { [id]: store.image(id) },
+      pdfs: {},
       habits: store.list('habit')
     }
     assert.deepEqual(parsed, JSON.parse(JSON.stringify(expected)))

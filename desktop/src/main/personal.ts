@@ -63,7 +63,7 @@ import { ProfileLock, PROFILE_LOCKED } from './profile-lock'
 import { Updater } from './updater'
 import { validCard } from '../shared/avatar'
 import { JEV_ROUTE_TIMEOUT_MS, jevRoute, RouteCache, routeKey } from './jev-routing'
-import { cleanTitle, questionImages, recommend, routedModel } from '../shared/questions'
+import { cleanTitle, questionImages, questionPdfs, recommend, routedModel } from '../shared/questions'
 import { exportFileName, exportOptions } from '../shared/export'
 import { i18n, t } from '../shared/i18n'
 import type {
@@ -1701,7 +1701,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
   handle('backup', async () => {
     if (controllers.size) throw new Error('진행 중인 요청을 마친 뒤 백업해 주세요.')
     const result = await dialog.showSaveDialog({
-      title: t('백업 (이미지 포함, 설정·접속 키 제외)'),
+      title: t('백업 (이미지·PDF 포함, 설정·접속 키 제외)'),
       defaultPath: 'fask-backup.json',
       filters: [{ name: 'FASK backup', extensions: ['json'] }]
     })
@@ -1757,8 +1757,15 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       for (const t of q.turns) turnIds.set(t.id, randomUUID())
       for (const image of questionImages(q))
         if (typeof backup.images?.[image] !== 'string') throw new Error('백업 이미지가 없습니다.')
+      for (const id of questionPdfs(q))
+        if (typeof backup.pdfs[id] !== 'string') throw new Error('백업 PDF가 없습니다.')
     }
     const turnMapped = (list: string[]): string[] => list.flatMap((id) => turnIds.get(id) ?? [])
+    // validateBackup checked every hash, so a restored PDF keeps its id; a mismatch is never stored under a new one.
+    const savedPdf = (id: string): string => {
+      if (store.savePdf(backup.pdfs[id]) !== id) throw new Error('백업 PDF가 손상되었습니다.')
+      return id
+    }
     store.db.exec('BEGIN')
     try {
       const profile = store.active
@@ -1821,6 +1828,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
             status: t.status === 'running' ? 'failed' : t.status,
             revision: t.status === 'running' ? t.revision + 1 : t.revision,
             attachment: t.attachment ? saveImage(backup.images[t.attachment]) : null,
+            ...(t.pdf ? { pdf: { name: t.pdf.name, id: savedPdf(t.pdf.id), size: t.pdf.size } } : {}),
             ...(t.references
               ? {
                   references: t.references.flatMap((r) => {

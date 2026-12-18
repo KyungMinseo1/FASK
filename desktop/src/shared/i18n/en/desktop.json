@@ -76,7 +76,7 @@
   "언어": "Language",
   "이 기기에만 적용되며 바로 바뀝니다.": "Applies to this device only and takes effect immediately.",
   "백업과 복원": "Backup and restore",
-  "질문, 개념, 이미지를 백업합니다. 설정과 접속 키는 포함하지 않습니다.": "Back up questions, concepts and images. Settings and access keys are not included.",
+  "질문, 개념, 이미지, PDF를 백업합니다. 설정과 접속 키는 포함하지 않습니다. PDF가 들어 있는 백업은 이 버전 이상의 FASK에서만 복원할 수 있습니다.": "Back up questions, concepts, images and PDFs. Settings and access keys are not included. Backups with PDFs can only be restored by this version of FASK or later.",
   "백업 창을 닫았습니다.": "Backup window closed.",
   "백업 내보내기": "Export backup",
   "복원 창을 닫았습니다.": "Restore window closed.",
