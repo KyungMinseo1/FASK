@@ -63,7 +63,7 @@ import { ProfileLock, PROFILE_LOCKED } from './profile-lock'
 import { Updater } from './updater'
 import { validCard } from '../shared/avatar'
 import { JEV_ROUTE_TIMEOUT_MS, jevRoute, RouteCache, routeKey } from './jev-routing'
-import { cleanTitle, questionImages, questionPdfs, recommend, routedModel } from '../shared/questions'
+import { cleanTitle, PDF_ROUTE, questionImages, questionPdfs, recommend, routedModel } from '../shared/questions'
 import { exportFileName, exportOptions } from '../shared/export'
 import { i18n, t } from '../shared/i18n'
 import type {
@@ -80,6 +80,9 @@ import type {
   HabitLine,
   JevProvider,
   LocalSettings,
+  PdfAttachment,
+  PdfCarry,
+  PdfRef,
   PeerAsk,
   Project,
   PurgeBatch,
@@ -98,7 +101,8 @@ import type {
   Workspace
 } from '../preload/personal'
 import { noFiles, sameFiles } from '../shared/composer-files'
-import { validPdf } from '../shared/pdf'
+import { MAX_BINARY_CHARS, PDF_INVALID, pdfDataBytes, planPdf, pdfSent, validPdf, type PdfPlan } from '../shared/pdf'
+import { carryNote, turnText, userContent } from './answer-files'
 import { applyVizChange, validVizChange, vizKeys } from '../shared/viz-source'
 
 /** Desktop windows load local attachments from fask-image://local/<id>; must be registered before app ready. */
@@ -757,6 +761,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
   const localSnapshot = (): Snapshot => ({
     ...store.snapshot(),
     device: hostname(),
+    pdfInput: true,
     recentQuestions: Object.fromEntries(
       store
         .list<Project>('project')
@@ -1129,6 +1134,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
             .join('\n\n')
             .slice(0, 6000)
         })}`
+      if (turn.pdf) text += `\n\n${prompt(lang, 'attachment-pdf', { name: turn.pdf.name })}`
       const title = cleanTitle(
         await chatVia(plan.executor, 'fast', prompt(lang, 'title'), text, image, AbortSignal.timeout(30000))
       )
@@ -1185,7 +1191,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           h.when.length <= 200 &&
           typeof h.project === 'boolean'
       ) ||
-      (v.visuals !== undefined && typeof v.visuals !== 'boolean')
+      (v.visuals !== undefined && typeof v.visuals !== 'boolean') ||
+      (v.pdf !== undefined && typeof v.pdf !== 'boolean')
     )
       throw new Error(BAD_REQUEST)
     return {
@@ -1198,7 +1205,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       promptLanguage: v.promptLanguage,
       autoTitle: v.autoTitle,
       habits: v.habits.map((h) => ({ rule: h.rule, when: h.when, project: h.project })),
-      visuals: v.visuals === true
+      visuals: v.visuals === true,
+      pdf: v.pdf === true
     }
   }
   const ask = async (input: AskInput, origin: AskOrigin): Promise<AskResult> => {
@@ -1212,11 +1220,16 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       throw new Error(BAD_REQUEST)
     const project = store.record<Project>('project', input.projectId)
     if (typeof input.raw !== 'string') throw new Error(BAD_REQUEST)
-    if (!input.raw.trim() && !input.image && !input.documents?.length)
+    if (!input.raw.trim() && !input.image && !input.documents?.length && !input.pdf)
       throw new Error('질문이나 첨부를 추가해 주세요.')
     if (input.raw.length > 50000) throw new Error('질문은 50,000자 이내로 입력해 주세요.')
     const documents = input.documents ?? []
     if (!validDocuments(documents)) throw new Error('텍스트 첨부는 최대 5개, 전체 100,000자까지 지원합니다.')
+    const pdf = input.pdf ?? null
+    if (pdf !== null && !validPdf(pdf)) throw new Error(PDF_INVALID)
+    if ((input.image?.length ?? 0) + (pdf?.data.length ?? 0) > MAX_BINARY_CHARS)
+      throw new Error('PDF와 이미지를 합친 첨부가 너무 큽니다. 이미지를 줄이거나 PDF만 보내 주세요.')
+    if (input.carryPdf !== undefined && typeof input.carryPdf !== 'boolean') throw new Error(BAD_REQUEST)
     if (input.model !== undefined && (typeof input.model !== 'string' || input.model.length > 200))
       throw new Error('모델 이름이 잘못되었습니다.')
     const effort = input.reasoningEffort
@@ -1225,6 +1238,29 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     if (input.visualize !== undefined && typeof input.visualize !== 'boolean') throw new Error(BAD_REQUEST)
     const profile = store.active,
       settings = store.settings(profile)
+    // Which PDF this request carries is settled before routing, so the model is chosen for what is sent.
+    const earlier = input.questionId ? store.record<Question>('question', input.questionId, profile).turns : []
+    const pdfPlan: PdfPlan = input.saveOnly
+      ? { kind: 'none' }
+      : planPdf(!!pdf, earlier, input.image?.length ?? 0, input.carryPdf)
+    let carried: PdfAttachment | null = null
+    let pdfCarry: PdfCarry | undefined
+    if (pdfPlan.kind === 'omit') pdfCarry = { name: pdfPlan.ref.name, sent: false, reason: 'size' }
+    else if (pdfPlan.kind === 'off') pdfCarry = { name: pdfPlan.ref.name, sent: false, reason: 'off' }
+    else if (pdfPlan.kind === 'carry') {
+      const name = pdfPlan.ref.name
+      // A linked PC that routed without knowing about this PDF must not have it sent to its model.
+      if (peerAsk && peerAsk.pdf !== true) pdfCarry = { name, sent: false, reason: 'route' }
+      else {
+        // Stored bytes are re-verified, so a damaged or swapped file never reaches the model and the cap stays exact.
+        const loaded = store.loadPdf(pdfPlan.ref)
+        if (loaded.state === 'ok') {
+          carried = { name, data: loaded.data }
+          pdfCarry = { name, sent: true }
+        } else pdfCarry = { name, sent: false, reason: loaded.state }
+      }
+    }
+    const sendsPdf = !!pdf || !!carried
     // A model the user picked for this question skips routing, Jev included.
     const pinned = input.pinModel === true && !!input.model
     let plan: AskPlan
@@ -1252,9 +1288,11 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
         peer: origin.peerId
       }
     } else {
-      const routing = pinned
-        ? recommend(input.raw, !!input.image)
-        : await askRoute(profile, settings, input.raw, !!input.image)
+      const routing = sendsPdf
+        ? PDF_ROUTE
+        : pinned
+          ? recommend(input.raw, !!input.image)
+          : await askRoute(profile, settings, input.raw, !!input.image)
       plan = {
         executor: LOCAL,
         routing,
@@ -1289,6 +1327,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
           input.refined ?? '',
           input.model ?? '',
           input.image ? createHash('sha256').update(input.image).digest('hex') : '',
+          pdf ? [pdf.name, createHash('sha256').update(pdf.data).digest('hex')] : '',
+          input.carryPdf ?? null,
           documents,
           saveOnly,
           annotated,
@@ -1301,6 +1341,9 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       .digest('hex')
     // Images are content-addressed files written outside the transaction.
     const attachment = input.image ? saveImage(input.image) : null
+    const pdfRef: PdfRef | null = pdf
+      ? { name: pdf.name, id: store.savePdf(pdf.data), size: pdfDataBytes(pdf.data) as number }
+      : null
     const turn: Turn = {
       id: randomUUID(),
       createdAt: new Date().toISOString(),
@@ -1320,7 +1363,10 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       documents,
       error: '',
       revision: 0,
-      author
+      author,
+      ...(pdfRef ? { pdf: pdfRef } : {}),
+      ...(input.carryPdf !== undefined ? { carryPdf: input.carryPdf } : {}),
+      ...(pdfCarry ? { pdfCarry } : {})
     }
     let recorded: { questionId: string; turnId: string; replay: boolean }
     try {
@@ -1335,6 +1381,7 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       })
     } catch (e) {
       if (attachment && !store.isImageReferenced(attachment)) store.deleteImage(attachment)
+      if (pdfRef && !store.isPdfReferenced(pdfRef.id)) store.deletePdf(pdfRef.id)
       throw e
     }
     const { questionId, turnId } = recorded
@@ -1443,24 +1490,14 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
               (annotated ? `\n\n${prompt(lang, 'annotation')}` : '')
           }
         ]
-        const contentWithFiles = (t: Turn): string =>
-          t.sent +
-          (t.documents.length
-            ? `\n\n${prompt(lang, 'attachments', { documents: JSON.stringify(t.documents) })}`
-            : '')
         for (const previous of history)
           messages.push(
-            { role: 'user', content: contentWithFiles(previous) },
+            { role: 'user', content: turnText(previous, lang) },
             { role: 'assistant', content: previous.answer.slice(0, 12000) }
           )
         messages.push({
           role: 'user',
-          content: input.image
-            ? [
-                { type: 'text', text: contentWithFiles(turn) },
-                { type: 'image_url', image_url: { url: input.image } }
-              ]
-            : contentWithFiles(turn)
+          content: userContent(turnText(turn, lang) + carryNote(turn.pdfCarry, lang), input.image, pdf ?? carried)
         })
         let lastSave = 0
         await streamVia(plan.executor, model, messages, effort, controller.signal, (delta, actualModel) => {
@@ -1561,10 +1598,26 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
     if (name === 'tidy-start') return [args[0], runner.issue(peerId, 'tidy')]
     const input = args[0] as AskInput
     if (!input || typeof input !== 'object' || typeof input.raw !== 'string') throw new Error(BAD_REQUEST)
+    // An older host would drop the PDF silently.
+    if (input.pdf != null && peers.get(peerId)?.snapshot?.pdfInput !== true) throw new Error(PEER_OUTDATED)
     const s = store.settings()
     const hasImage = !!input.image
     const pinned = input.pinModel === true && !!input.model
-    const route = pinned ? recommend(input.raw, hasImage) : await askRoute(store.active, s, input.raw, hasImage)
+    // The host decides again from its own history; this PC routes for the same plan.
+    const known = typeof input.questionId === 'string' ? router.remoteQuestion(input.questionId) : undefined
+    const sendsPdf = pdfSent(
+      planPdf(
+        input.pdf != null,
+        known?.turns ?? [],
+        typeof input.image === 'string' ? input.image.length : 0,
+        typeof input.carryPdf === 'boolean' ? input.carryPdf : undefined
+      )
+    )
+    const route = sendsPdf
+      ? PDF_ROUTE
+      : pinned
+        ? recommend(input.raw, hasImage)
+        : await askRoute(store.active, s, input.raw, hasImage)
     const model = s.routing === 'auto' && !pinned ? routedModel(s, route.complexity) : input.model || s.model
     if (!model) throw new Error('설정에서 사용할 모델을 선택해 주세요.')
     const owner = router.remoteOwner(input.projectId)
@@ -1591,7 +1644,8 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       promptLanguage: s.promptLanguage,
       autoTitle: s.autoTitle,
       habits,
-      visuals: s.answerVisuals
+      visuals: s.answerVisuals,
+      pdf: sendsPdf
     }
     return [{ ...input, model, peer }]
   }

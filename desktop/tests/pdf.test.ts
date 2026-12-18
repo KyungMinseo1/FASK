@@ -18,6 +18,19 @@ import { noFiles, sameFiles } from '../src/shared/composer-files'
 import { questionSearchText } from '../src/shared/questions'
 import { PersonalStore } from '../src/main/personal-store'
 import { validateBackup, writeBackupFile } from '../src/main/personal-backup'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { carryNote, turnText, userContent } from '../src/main/answer-files'
+import {
+  PDF_CONTEXT,
+  PDF_CORRUPT,
+  PDF_FAILED,
+  PDF_TOO_LARGE,
+  PDF_UNSUPPORTED,
+  pdfError,
+  streamChat,
+  type WireMessage
+} from '../src/main/local-api'
 
 const sig = '%PDF-1.4\n%sig'
 const sigData = PDF_PREFIX + Buffer.from(sig).toString('base64')
@@ -173,6 +186,193 @@ test('backups carry PDFs as v5 and reject damaged or mismatched PDFs', () => {
     assert.equal(existsSync(blocked), false)
     assert.equal(existsSync(`${blocked}.tmp`), false)
   })
+})
+
+test('userContent keeps text-only messages plain and orders text, image, file', () => {
+  const pdf = { name: 'a.pdf', data: sigData }
+  assert.equal(userContent('q', undefined, null), 'q')
+  assert.deepEqual(userContent('q', 'data:image/png;base64,AAAA', pdf), [
+    { type: 'text', text: 'q' },
+    { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+    { type: 'file', file: { filename: 'a.pdf', file_data: sigData } }
+  ])
+})
+
+test('turnText names the PDF; carryNote explains a carried or omitted PDF', () => {
+  const text = turnText(
+    { sent: '질문', documents: [], pdf: { name: 'A.pdf', id: `${'a'.repeat(64)}.pdf`, size: 1 } },
+    'ko'
+  )
+  assert.ok(text.endsWith('첨부 PDF: A.pdf'))
+  assert.match(carryNote({ name: 'B.pdf', sent: false, reason: 'size' }, 'ko'), /포함하지 않았습니다/)
+  assert.match(carryNote({ name: 'B.pdf', sent: true }, 'ko'), /다시 첨부했습니다/)
+  assert.equal(carryNote(undefined, 'ko'), '')
+})
+
+test('pdfError: explicit code, then parameter, then status, then message, else generic', () => {
+  const unsupported = JSON.stringify({
+    error: {
+      message: "Invalid value: 'file'. Supported values are: 'text', 'image_url'.",
+      type: 'invalid_request_error',
+      param: 'messages[1].content[1].type',
+      code: 'invalid_value'
+    }
+  })
+  const partOnly = JSON.stringify({ error: { message: 'Invalid content part', param: 'messages[1].content[1].type' } })
+  const cases: [number | null, string, string | null][] = [
+    [400, unsupported, PDF_UNSUPPORTED],
+    [400, partOnly, PDF_UNSUPPORTED],
+    [
+      400,
+      JSON.stringify({
+        error: {
+          message: "This model's maximum context length is 128000 tokens.",
+          code: 'context_length_exceeded',
+          param: 'messages'
+        }
+      }),
+      PDF_CONTEXT
+    ],
+    [400, JSON.stringify({ error: { code: 'context_length_exceeded', message: 'x' } }), PDF_CONTEXT],
+    [
+      400,
+      JSON.stringify({ error: { type: 'request_too_large', message: 'Request exceeds the maximum size' } }),
+      PDF_TOO_LARGE
+    ],
+    [400, JSON.stringify({ error: { code: 'invalid_pdf', message: 'Bad input' } }), PDF_CORRUPT],
+    [413, '', PDF_TOO_LARGE],
+    [400, 'File too large', PDF_TOO_LARGE],
+    [400, JSON.stringify({ error: { message: 'The PDF could not be parsed; it may be corrupted.' } }), PDF_CORRUPT],
+    [
+      400,
+      JSON.stringify({
+        error: {
+          message: 'Invalid file_data: could not decode the file',
+          param: 'messages[1].content[1].file.file_data'
+        }
+      }),
+      PDF_CORRUPT
+    ],
+    [
+      400,
+      JSON.stringify({
+        error: { message: 'We could not parse the JSON body of your request.', type: 'invalid_request_error' }
+      }),
+      PDF_FAILED
+    ],
+    [400, JSON.stringify({ error: { message: 'Malformed request', code: 'invalid_request' } }), PDF_FAILED],
+    [415, '', PDF_UNSUPPORTED],
+    [
+      400,
+      JSON.stringify({
+        error: { message: 'Unrecognized request argument supplied: reasoning_effort', param: 'reasoning_effort' }
+      }),
+      null
+    ],
+    [400, JSON.stringify({ error: { message: 'Something went wrong' } }), PDF_FAILED],
+    [null, JSON.stringify({ error: { message: 'PDF input is not supported for this model' } }), PDF_UNSUPPORTED]
+  ]
+  for (const [status, body, expected] of cases) assert.equal(pdfError(status, body), expected, body)
+  assert.equal(
+    pdfError(400, partOnly, (m, p) => (m === 1 && p === 1 ? 'file' : undefined)),
+    PDF_UNSUPPORTED
+  )
+  assert.equal(
+    pdfError(400, partOnly, (m, p) => (m === 1 && p === 1 ? 'image_url' : 'file')),
+    null
+  )
+})
+
+test('streamChat sends the file part and maps provider PDF errors', async () => {
+  const pdf = { name: 'a.pdf', data: sigData }
+  const posts: Record<string, unknown>[] = []
+  let mode = 'normal'
+  let flood: { sent: number; closed: Promise<unknown> } | null = null
+  const unsupported = JSON.stringify({
+    error: {
+      message: "Invalid value: 'file'. Supported values are: 'text', 'image_url'.",
+      param: 'messages[0].content[1].type'
+    }
+  })
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => (body += chunk))
+    req.on('end', () => {
+      posts.push(JSON.parse(body))
+      if (mode === 'unsupported' || mode === 'param') {
+        res.writeHead(400, { 'Content-Type': 'application/json' })
+        res.end(
+          mode === 'param'
+            ? JSON.stringify({
+                error: { message: 'Unrecognized request argument supplied: reasoning_effort', param: 'reasoning_effort' }
+              })
+            : unsupported
+        )
+        return
+      }
+      if (mode === 'flood') {
+        res.writeHead(400, { 'Content-Type': 'text/plain' })
+        const state = { sent: 0, closed: once(res, 'close') }
+        flood = state
+        let open = true
+        res.on('close', () => (open = false))
+        const chunk = 'x'.repeat(64 * 1024)
+        const pump = (): void => {
+          if (!open || state.sent >= 5 * 1024 * 1024) return void res.end()
+          state.sent += chunk.length
+          if (res.write(chunk)) setImmediate(pump)
+          else res.once('drain', pump)
+        }
+        pump()
+        return
+      }
+      res.setHeader('Content-Type', 'text/event-stream')
+      if (mode === 'stream-error') {
+        res.end('data: {"error":{"message":"PDF input is not supported for this model"}}\n\n')
+        return
+      }
+      res.end(
+        'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+      )
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const endpoint = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`
+  const withPdf: WireMessage[] = [{ role: 'user', content: userContent('q', undefined, pdf) }]
+  const run = (messages: WireMessage[]): Promise<unknown> =>
+    streamChat(endpoint, '', 'm', messages, new AbortController().signal, {}, () => {})
+  try {
+    await run(withPdf)
+    const sent = (posts.at(-1)!.messages as WireMessage[])[0].content as Exclude<WireMessage['content'], string>
+    assert.deepEqual(sent[1], { type: 'file', file: { filename: 'a.pdf', file_data: sigData } })
+
+    mode = 'unsupported'
+    posts.length = 0
+    await assert.rejects(run(withPdf), new RegExp(PDF_UNSUPPORTED.slice(0, 20)))
+    assert.equal(posts.length, 2)
+    assert.equal('stream_options' in posts[0], true)
+    assert.equal('stream_options' in posts[1], false)
+    mode = 'normal'
+    await run([{ role: 'user', content: 'q' }])
+    assert.equal('stream_options' in posts.at(-1)!, true)
+
+    mode = 'param'
+    await assert.rejects(run(withPdf), /로컬 API 오류 \(400\)/)
+
+    mode = 'stream-error'
+    await assert.rejects(run(withPdf), new RegExp(PDF_UNSUPPORTED.slice(0, 20)))
+    await assert.rejects(run([{ role: 'user', content: 'q' }]), /추론 오류/)
+
+    mode = 'flood'
+    await assert.rejects(run(withPdf), new RegExp(PDF_FAILED.slice(0, 20)))
+    const last = flood as { sent: number; closed: Promise<unknown> } | null
+    assert.ok(last)
+    await last.closed
+    assert.ok(last.sent < 5 * 1024 * 1024, `server wrote ${last.sent} bytes`)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
 })
 
 test('readAttachment takes the PDF path for .pdf names and application/pdf MIME', async () => {

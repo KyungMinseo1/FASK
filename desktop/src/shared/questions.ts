@@ -103,6 +103,12 @@ export function recommend(raw: string, hasImage: boolean): RouteResult {
     source: 'local'
   }
 }
+/** A request that carries a PDF is always answered by the deep model under auto routing. */
+export const PDF_ROUTE: RouteResult = {
+  complexity: 'complex',
+  reason: 'PDF 문서는 깊은 모델로 답변합니다. (로컬 규칙)',
+  source: 'local'
+}
 /** The model `ask` sends when settings.routing is 'auto'. */
 export function routedModel(
   settings: Pick<LocalSettings, 'model' | 'fastModel' | 'deepModel'>,

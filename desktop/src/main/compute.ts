@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { ReasoningEffort } from '../preload/personal'
 import type { JevCall, JevQuestion, JevRequest, JevResponse } from './jev-api'
 import type { WireMessage } from './local-api'
+import { MAX_BINARY_CHARS, validPdf } from '../shared/pdf'
 
 export type Executor = { kind: 'local' } | { kind: 'peer'; peerId: string; ticket: string }
 export const LOCAL: Executor = { kind: 'local' }
@@ -71,6 +72,9 @@ export function sanitizeMessages(v: unknown): WireMessage[] | null {
   if (!Array.isArray(v) || v.length < 1 || v.length > MAX_MESSAGES) return null
   let text = 0
   let images = 0
+  let pdfs = 0
+  // Image plus PDF data-URL characters of the whole request.
+  let binary = 0
   const out: WireMessage[] = []
   for (const m of v) {
     if (!isObject(m) || typeof m.role !== 'string' || !ROLES.has(m.role)) return null
@@ -88,8 +92,20 @@ export function sanitizeMessages(v: unknown): WireMessage[] | null {
         } else if (p.type === 'image_url' && isObject(p.image_url) && typeof p.image_url.url === 'string') {
           const url = p.image_url.url
           if (++images > 1 || url.length > MAX_IMAGE_CHARS || !IMAGE_URL.test(url)) return null
+          binary += url.length
           parts.push({ type: 'image_url', image_url: { url } })
+        } else if (
+          p.type === 'file' &&
+          isObject(p.file) &&
+          typeof p.file.filename === 'string' &&
+          typeof p.file.file_data === 'string'
+        ) {
+          const { filename, file_data } = p.file
+          if (++pdfs > 1 || !validPdf({ name: filename, data: file_data })) return null
+          binary += file_data.length
+          parts.push({ type: 'file', file: { filename, file_data } })
         } else return null
+        if (binary > MAX_BINARY_CHARS) return null
       }
       out.push({ role, content: parts })
     } else return null
