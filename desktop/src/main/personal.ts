@@ -98,6 +98,7 @@ import type {
   Workspace
 } from '../preload/personal'
 import { noFiles, sameFiles } from '../shared/composer-files'
+import { validPdf } from '../shared/pdf'
 import { applyVizChange, validVizChange, vizKeys } from '../shared/viz-source'
 
 /** Desktop windows load local attachments from fask-image://local/<id>; must be registered before app ready. */
@@ -533,10 +534,11 @@ export function registerPersonal(root: string, main: () => BrowserWindow | null)
       !f ||
       typeof f.image !== 'string' ||
       (f.image !== '' && !/^data:image\/(png|jpeg);base64,/.test(f.image)) ||
-      !validDocuments(f.documents)
+      !validDocuments(f.documents) ||
+      (f.pdf !== null && !validPdf(f.pdf))
     )
       throw new Error(BAD_REQUEST)
-    const files = { image: f.image, documents: f.documents }
+    const files = { image: f.image, pdf: f.pdf, documents: f.documents }
     return noFiles(files) ? null : files
   }
   ipcMain.handle('personal:composer-files', (event, profileId: unknown, projectId: unknown) => {

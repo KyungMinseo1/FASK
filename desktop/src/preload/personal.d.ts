@@ -10,9 +10,25 @@ export interface TextAttachment {
   name: string
   text: string
 }
-/** Image and text files attached in a composer but not sent yet. */
+/** A PDF attached in a composer or sent with an ask; `data` is the full `data:application/pdf;base64,` URL. */
+export interface PdfAttachment {
+  name: string
+  data: string
+}
+/** A stored PDF: `id` is `<sha256 hex>.pdf`, `size` the decoded byte count. */
+export interface PdfRef {
+  name: string
+  id: string
+  size: number
+}
+/** What happened to the conversation's earlier PDF in one request. */
+export type PdfCarry =
+  | { name: string; sent: true }
+  | { name: string; sent: false; reason: 'size' | 'missing' | 'invalid' | 'route' | 'off' }
+/** Image, PDF and text files attached in a composer but not sent yet. */
 export interface ComposerFiles {
   image: string
+  pdf: PdfAttachment | null
   documents: TextAttachment[]
 }
 /** A project's unsent composer files and the main-process revision of that value (0: never set). */
@@ -146,6 +162,8 @@ export interface PeerAsk {
   habits: HabitLine[]
   /** Absent from older linked PCs: treated as off. */
   visuals?: boolean
+  /** The asking PC routed knowing the request carries a PDF; absent from older linked PCs: false. */
+  pdf?: boolean
 }
 /** Remote ids a linked PC's renderer must forget (drafts, watches). */
 /** Background app update: `ready` means the installer is downloaded and verified. */
@@ -306,6 +324,12 @@ export interface Turn {
   author?: TurnAuthor
   /** Learner state per visualization block of this answer. */
   vizState?: Record<string, VizState>
+  /** The PDF attached to this turn. */
+  pdf?: PdfRef
+  /** The user's re-send choice for the conversation's PDF, recorded on the turn that changed it; absent: no change. */
+  carryPdf?: boolean
+  /** Outcome of carrying the conversation's earlier PDF into this request. */
+  pdfCarry?: PdfCarry
 }
 /** Learner state of one fask-viz block, keyed in Turn.vizState by vizKey(block body). */
 export interface VizState {
@@ -443,6 +467,8 @@ export interface Snapshot {
   questions: Question[]
   settings: LocalSettings
   storageBytes: number
+  /** This PC's ask accepts AskInput.pdf; absent on older builds. */
+  pdfInput?: true
 }
 export interface AskInput {
   documents?: TextAttachment[]
@@ -456,6 +482,9 @@ export interface AskInput {
   refined?: string
   model: string
   image?: string
+  pdf?: PdfAttachment
+  /** Follow-up only: false stops re-sending the conversation's PDF from this turn on, true turns it back on; undefined keeps the conversation's current choice. */
+  carryPdf?: boolean
   /** Records the question without asking the model; sent by mobile builds and test scripts, no desktop UI. */
   saveOnly?: boolean
   /** The image is a screen capture with the user's pen marks drawn on it. */

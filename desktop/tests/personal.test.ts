@@ -60,6 +60,7 @@ import './profile.test'
 import './compute.test'
 import './viz.test'
 import './viz-eval-data.test'
+import './pdf.test'
 import {
   answerJustCompleted,
   applyDelta,
@@ -275,10 +276,6 @@ test('text attachments preserve Unicode; binary and overlarge text are rejected'
   assert.deepEqual(
     await readAttachment(new File(['내용과 수식 설명'], 'notes.md', { type: 'text/markdown' })),
     { document: { name: 'notes.md', text: '내용과 수식 설명' } }
-  )
-  await assert.rejects(
-    readAttachment(new File(['%PDF'], 'paper.pdf', { type: 'application/pdf' })),
-    /지원하지 않습니다/
   )
   await assert.rejects(readAttachment(new File(['a'.repeat(50001)], 'large.txt')), /50,000자/)
   await assert.rejects(readAttachment(new File(['a\0b'], 'binary.txt')), /텍스트 파일/)

@@ -7,6 +7,7 @@ import type {
   Reference,
   RouteResult,
   Question,
+  PdfAttachment,
   TextAttachment,
   TurnState
 } from '../../../preload/personal'
@@ -163,9 +164,10 @@ export default function Composer({
   const [includeCapture, setIncludeCapture] = useState(() => !mountFiles?.image && hasInk)
   const [capturing, setCapturing] = useState(false)
   const [documents, setDocuments] = useState<TextAttachment[]>(mountFiles?.documents ?? [])
+  const [pdf, setPdf] = useState<PdfAttachment | null>(mountFiles?.pdf ?? null)
   // Latest values this Composer shows or has just asked React to show. Written before each state update
   // below, so handlers and subscriptions never compare against a render that is behind.
-  const current = useRef({ raw, image, documents })
+  const current = useRef({ raw, image, pdf, documents })
   /** Shows a question text; a changed text drops the refine review. */
   const showRaw = (text: string): void => {
     if (text === current.current.raw) return
@@ -175,10 +177,17 @@ export default function Composer({
   }
   /** Shows attachments; an attached image wins over the screen capture, as in attach(). */
   const showFiles = (files: ComposerFiles | null): void => {
-    const next = { image: files?.image ?? '', documents: files?.documents ?? [] }
-    if (sameFiles({ image: current.current.image, documents: current.current.documents }, next)) return
+    const next = { image: files?.image ?? '', pdf: files?.pdf ?? null, documents: files?.documents ?? [] }
+    if (
+      sameFiles(
+        { image: current.current.image, pdf: current.current.pdf, documents: current.current.documents },
+        next
+      )
+    )
+      return
     current.current = { ...current.current, ...next }
     setImage(next.image)
+    setPdf(next.pdf)
     setDocuments(next.documents)
     setRefined('')
     if (next.image) setIncludeCapture(false)
@@ -241,7 +250,7 @@ export default function Composer({
       if (textFiles.length > 5 || textFiles.reduce((sum, d) => sum + d.text.length, 0) > 100000)
         throw new Error(t('텍스트 첨부는 최대 5개, 전체 100,000자까지 지원합니다.'))
       const picture = parsed.find((f) => f.image)?.image
-      putFiles({ image: picture ?? current.current.image, documents: textFiles })
+      putFiles({ image: picture ?? current.current.image, pdf: current.current.pdf, documents: textFiles })
       setRefined('')
     } catch (e) {
       setError(errorText(e))
@@ -525,7 +534,7 @@ export default function Composer({
       ...(effort ? { reasoningEffort: effort } : {}),
       ...(visualize ? { visualize: true } : {})
     }
-    sentDraft.current = { raw: now.raw, image: now.image, documents: [...now.documents] }
+    sentDraft.current = { raw: now.raw, image: now.image, pdf: now.pdf, documents: [...now.documents] }
     begin()
     let outgoingImage = now.image || undefined
     let annotated = false
@@ -737,7 +746,7 @@ export default function Composer({
           <img src={image} alt={t('전송할 캡처')} />
           <button
             disabled={locked}
-            onClick={() => putFiles({ image: '', documents: current.current.documents })}
+            onClick={() => putFiles({ image: '', pdf: current.current.pdf, documents: current.current.documents })}
           >
             {t('이미지 제거')}
           </button>
@@ -755,6 +764,7 @@ export default function Composer({
                 onClick={() =>
                   putFiles({
                     image: current.current.image,
+                    pdf: current.current.pdf,
                     documents: current.current.documents.filter((_, i) => i !== index)
                   })
                 }
@@ -859,7 +869,7 @@ export default function Composer({
               onChange={(e) => {
                 setIncludeCapture(e.target.checked)
                 if (e.target.checked && current.current.image)
-                  putFiles({ image: '', documents: current.current.documents })
+                  putFiles({ image: '', pdf: current.current.pdf, documents: current.current.documents })
               }}
             />
             {t('화면 캡처 포함')}
