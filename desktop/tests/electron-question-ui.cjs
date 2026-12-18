@@ -10,6 +10,9 @@ const { createServer } = require('node:http')
 const assert = require('node:assert/strict')
 const { PersonalStore } = require('./.smoke/store.cjs')
 const { registerPersonal } = require('./.smoke/personal.cjs')
+const { samplePdf } = require('./pdf-fixture.cjs')
+// File parts the fake model received, newest last.
+const pdfRequests = []
 
 const shots = join(__dirname, 'screenshots')
 mkdirSync(shots, { recursive: true })
@@ -95,6 +98,24 @@ app.whenReady().then(async () => {
         const chunk = (content) =>
           `data: ${JSON.stringify({ model: 'test-fast', choices: [{ delta: { content } }] })}\n\n`
         res.setHeader('Content-Type', 'text/event-stream')
+        const parts = Array.isArray(last.content) ? last.content : []
+        const file = parts.find((p) => p.type === 'file')?.file
+        const text0 = parts[0]?.text ?? text
+        if (file) {
+          pdfRequests.push({ filename: file.filename, data: file.file_data, model: input.model, text: text0 })
+          if (text0.includes('PDF 거부')) {
+            res.writeHead(400, { 'Content-Type': 'application/json' })
+            return res.end(
+              JSON.stringify({
+                error: {
+                  message: "Invalid value: 'file'. Supported values are: 'text', 'image_url'.",
+                  param: 'messages[1].content[1].type'
+                }
+              })
+            )
+          }
+          return res.end(`${chunk(`답변: PDF ${file.filename}`)}data: [DONE]\n\n`)
+        }
         if (system.includes('대화 제목 생성')) return res.end(`${chunk('"제목"')}data: [DONE]\n\n`)
         if (system.includes('JSON만 출력')) return res.end(`${chunk('{}')}data: [DONE]\n\n`)
         const stream = (pieces) => {
@@ -188,6 +209,10 @@ app.whenReady().then(async () => {
     put('qx', other, 9, '다른 프로젝트 질문 X', [turn('tx', '질문 X')])
     for (let i = 0; i < 30; i++)
       put(`f${i}`, project.id, 20 + i, `채우기 질문 ${i}`, [turn(`tf${i}`, `채우기 ${i}`)])
+    // A conversation whose stored PDF file is gone.
+    put('gone-q', project.id, 200, 'PDF 사라진 질문', [
+      turn('gone-t', 'PDF 사라진 질문', { pdf: { name: 'gone.pdf', id: `${'0'.repeat(64)}.pdf`, size: 10 } })
+    ])
     const refs = [
       ['qa', '참고 대상 A'],
       ['qc', '참고 대상 C'],
@@ -1309,6 +1334,104 @@ app.whenReady().then(async () => {
     pass('a streamed visualization keeps its state while the answer continues')
     await shot('viz-overlay', overlay)
 
+    // PDFs: a pasted PDF reaches the model as a file part, follow-ups carry it until turned off,
+    // a provider rejection fails the turn, another model retries it, and a missing file is reported.
+    const turnWhere = (raw) =>
+      js(
+        `window.fask.snapshot().then(s=>{for(const q of s.questions)for(const t of q.turns)if(t.raw===${JSON.stringify(raw)})return {...t,questionId:q.id,projectId:q.projectId};return null})`
+      )
+    const pdfB64 = JSON.stringify(samplePdf().toString('base64'))
+    const pastePdf = (name) =>
+      ov(
+        `(()=>{const bytes=Uint8Array.from(atob(${pdfB64}),(c)=>c.charCodeAt(0));const dt=new DataTransfer();dt.items.add(new File([bytes],${JSON.stringify(name)},{type:'application/pdf'}));document.querySelector('${main} .composer > textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}))})()`
+      )
+    // Scoped to the composer: the thread above shows each turn's PDF chip too.
+    const chipsHave = (text) =>
+      ov(`!!document.querySelector('${main} .composer .document-chips')?.textContent.includes(${JSON.stringify(text)})`)
+    const sendText = async (text) => {
+      await ov(`setValue('${main} .composer > textarea',${JSON.stringify(text)})`)
+      await ov(
+        `(()=>{const c=document.querySelector('${main} [aria-label="화면 캡처 포함"]');if(c&&c.checked)c.click()})()`
+      )
+      await ov(`document.querySelector('${main} .composer-actions .primary').click()`)
+    }
+    const doneTurn = (raw, check) => async () => {
+      const t = await turnWhere(raw)
+      return !!t && t.status === 'completed' && check(t)
+    }
+    await pastePdf('paper.pdf')
+    await wait(() => chipsHave('paper.pdf'), 'a pasted PDF shows as a chip')
+    await sendText('PDF 요약')
+    await wait(
+      doneTurn(
+        'PDF 요약',
+        (t) =>
+          t.pdf?.name === 'paper.pdf' && t.complexity === 'complex' && t.routingReason.includes('PDF 문서는 깊은 모델로')
+      ),
+      'the PDF question completes on the deep route'
+    )
+    assert.equal(pdfRequests.at(-1).filename, 'paper.pdf')
+    assert.ok(pdfRequests.at(-1).data.startsWith('data:application/pdf;base64,JVBERi0'))
+    pass('a pasted PDF reaches the API as a file part and routes deep')
+    const summary = await turnWhere('PDF 요약')
+    await wait(() => chipsHave('이전 PDF paper.pdf 함께 보냄'), 'the follow-up composer previews the carried PDF')
+    await sendText('PDF 후속')
+    await wait(
+      doneTurn(
+        'PDF 후속',
+        (t) => t.questionId === summary.questionId && t.pdfCarry?.sent === true && t.pdfCarry.name === 'paper.pdf'
+      ),
+      'the follow-up completes with the carried PDF'
+    )
+    assert.equal(pdfRequests.at(-1).filename, 'paper.pdf')
+    assert.ok(pdfRequests.at(-1).text.includes('다시 첨부했습니다'))
+    pass('a follow-up carries the newest PDF')
+    await wait(() => chipsHave('이전 PDF paper.pdf 함께 보냄'), 'the carry chip shows again')
+    await ov(
+      `[...document.querySelectorAll('${main} .composer .document-chips button')].find(b=>b.textContent.includes('재첨부 끄기')).click()`
+    )
+    await wait(() => chipsHave('이전 PDF paper.pdf 보내지 않음'), 'turning the carry off shows in the chip')
+    const beforeOff = pdfRequests.length
+    await sendText('PDF 끔')
+    await wait(
+      doneTurn('PDF 끔', (t) => t.carryPdf === false && t.pdfCarry?.sent === false && t.pdfCarry.reason === 'off'),
+      'the follow-up with the carry off completes'
+    )
+    assert.equal(pdfRequests.length, beforeOff)
+    await wait(() => chipsHave('이전 PDF paper.pdf 보내지 않음'), 'the carry stays off for the next follow-up')
+    await sendText('PDF 끔 유지')
+    await wait(
+      doneTurn('PDF 끔 유지', (t) => !('carryPdf' in t) && t.pdfCarry?.sent === false && t.pdfCarry.reason === 'off'),
+      'the next follow-up completes without the PDF'
+    )
+    assert.equal(pdfRequests.length, beforeOff)
+    pass('turning the carry off stops re-sending for the following follow-ups')
+    await pastePdf('bad.pdf')
+    await wait(() => chipsHave('bad.pdf'), 'a second PDF shows as a chip')
+    await sendText('PDF 거부')
+    await wait(async () => {
+      const t = await turnWhere('PDF 거부')
+      return !!t && t.status === 'failed' && t.error.includes('PDF 입력을 지원하지 않습니다')
+    }, 'the rejected PDF question fails')
+    pass('a provider rejecting the PDF fails the turn with the PDF message')
+    const rejected = await turnWhere('PDF 거부')
+    await js(
+      `window.fask.ask({ requestId: crypto.randomUUID(), projectId: ${JSON.stringify(rejected.projectId)}, questionId: ${JSON.stringify(rejected.questionId)}, raw: 'PDF 재시도', model: 'test-deep', pinModel: true })`
+    )
+    await wait(doneTurn('PDF 재시도', () => true), 'the retry with another model completes')
+    assert.equal(pdfRequests.at(-1).filename, 'bad.pdf')
+    assert.equal(pdfRequests.at(-1).model, 'test-deep')
+    pass('retrying a failed PDF question with another model re-sends its PDF')
+    const beforeGone = pdfRequests.length
+    await js(
+      `window.fask.ask({ requestId: crypto.randomUUID(), projectId: ${JSON.stringify(project.id)}, questionId: 'gone-q', raw: 'PDF 없음 후속', model: 'test-fast' })`
+    )
+    await wait(
+      doneTurn('PDF 없음 후속', (t) => t.pdfCarry?.sent === false && t.pdfCarry.reason === 'missing' && t.pdfCarry.name === 'gone.pdf'),
+      'the follow-up of a missing PDF completes'
+    )
+    assert.equal(pdfRequests.length, beforeGone)
+    pass('a missing carried PDF is reported, not sent')
     report.success = true
     checkpoint('done')
     app.exit(0)

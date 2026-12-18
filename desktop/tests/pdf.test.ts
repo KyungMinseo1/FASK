@@ -31,9 +31,24 @@ import {
   streamChat,
   type WireMessage
 } from '../src/main/local-api'
+import { samplePdf } from './pdf-fixture.cjs'
 
 const sig = '%PDF-1.4\n%sig'
 const sigData = PDF_PREFIX + Buffer.from(sig).toString('base64')
+
+test('the PDF fixture is a valid, readable PDF with a correct xref', () => {
+  const bytes = samplePdf()
+  assert.equal(validPdf({ name: 'fixture.pdf', data: PDF_PREFIX + bytes.toString('base64') }), true)
+  const text = bytes.toString('latin1')
+  for (const s of ['Beta', '93.7', 'y = 3x + 42']) assert.ok(text.includes(s), s)
+  assert.ok(text.endsWith('%%EOF\n'))
+  const offset = Number(/startxref\n(\d+)\n/.exec(text)?.[1])
+  assert.equal(text.slice(offset, offset + 4), 'xref')
+  const objects = [...text.matchAll(/(\d{10}) 00000 n /g)].map((m) => Number(m[1]))
+  objects.forEach((at, i) =>
+    assert.equal(text.slice(at, at + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`)
+  )
+})
 
 function turn(overrides: Partial<Turn> = {}): Turn {
   return {
@@ -108,7 +123,11 @@ test('a PDF blob lives while a question refers to it and counts toward storage',
     const ref: PdfRef = { name: 'a.pdf', id, size: pdfDataBytes(sigData)! }
     assert.equal(store.snapshot().storageBytes, before)
     for (const qid of ['one', 'two'])
-      store.put('question', store.active, question(qid, project.id, [turn({ id: `t-${qid}`, pdf: ref })]))
+      store.put(
+        'question',
+        store.active,
+        question(qid, project.id, [turn({ id: `t-${qid}`, pdf: ref })])
+      )
     assert.equal(store.snapshot().storageBytes, before + sig.length)
     store.remove('question', 'one')
     assert.equal(store.loadPdf(ref).state, 'ok')
@@ -150,11 +169,20 @@ test('backups carry PDFs as v5 and reject damaged or mismatched PDFs', () => {
       Object.assign(b.snapshot.questions.find((q) => q.id === 'q')!.turns[0], patch)
       return b
     }
-    assert.throws(() => validateBackup(withTurn({ pdf: { name: 'a.pdf', id, size: size + 1 } })), /백업/)
-    assert.throws(() => validateBackup({ ...base(), pdfs: {} }), /백업/)
-    assert.throws(() => validateBackup({ ...base(), pdfs: { [id]: PDF_PREFIX + 'aGVsbG8=' } }), /백업/)
     assert.throws(
-      () => validateBackup(withTurn({ pdfCarry: { name: 'a.pdf', sent: false, reason: 'other' } as never })),
+      () => validateBackup(withTurn({ pdf: { name: 'a.pdf', id, size: size + 1 } })),
+      /백업/
+    )
+    assert.throws(() => validateBackup({ ...base(), pdfs: {} }), /백업/)
+    assert.throws(
+      () => validateBackup({ ...base(), pdfs: { [id]: PDF_PREFIX + 'aGVsbG8=' } }),
+      /백업/
+    )
+    assert.throws(
+      () =>
+        validateBackup(
+          withTurn({ pdfCarry: { name: 'a.pdf', sent: false, reason: 'other' } as never })
+        ),
       /백업/
     )
     assert.throws(() => validateBackup(withTurn({ carryPdf: 'no' as never })), /백업/)
@@ -204,7 +232,10 @@ test('turnText names the PDF; carryNote explains a carried or omitted PDF', () =
     'ko'
   )
   assert.ok(text.endsWith('첨부 PDF: A.pdf'))
-  assert.match(carryNote({ name: 'B.pdf', sent: false, reason: 'size' }, 'ko'), /포함하지 않았습니다/)
+  assert.match(
+    carryNote({ name: 'B.pdf', sent: false, reason: 'size' }, 'ko'),
+    /포함하지 않았습니다/
+  )
   assert.match(carryNote({ name: 'B.pdf', sent: true }, 'ko'), /다시 첨부했습니다/)
   assert.equal(carryNote(undefined, 'ko'), '')
 })
@@ -218,7 +249,9 @@ test('pdfError: explicit code, then parameter, then status, then message, else g
       code: 'invalid_value'
     }
   })
-  const partOnly = JSON.stringify({ error: { message: 'Invalid content part', param: 'messages[1].content[1].type' } })
+  const partOnly = JSON.stringify({
+    error: { message: 'Invalid content part', param: 'messages[1].content[1].type' }
+  })
   const cases: [number | null, string, string | null][] = [
     [400, unsupported, PDF_UNSUPPORTED],
     [400, partOnly, PDF_UNSUPPORTED],
@@ -233,16 +266,26 @@ test('pdfError: explicit code, then parameter, then status, then message, else g
       }),
       PDF_CONTEXT
     ],
-    [400, JSON.stringify({ error: { code: 'context_length_exceeded', message: 'x' } }), PDF_CONTEXT],
     [
       400,
-      JSON.stringify({ error: { type: 'request_too_large', message: 'Request exceeds the maximum size' } }),
+      JSON.stringify({ error: { code: 'context_length_exceeded', message: 'x' } }),
+      PDF_CONTEXT
+    ],
+    [
+      400,
+      JSON.stringify({
+        error: { type: 'request_too_large', message: 'Request exceeds the maximum size' }
+      }),
       PDF_TOO_LARGE
     ],
     [400, JSON.stringify({ error: { code: 'invalid_pdf', message: 'Bad input' } }), PDF_CORRUPT],
     [413, '', PDF_TOO_LARGE],
     [400, 'File too large', PDF_TOO_LARGE],
-    [400, JSON.stringify({ error: { message: 'The PDF could not be parsed; it may be corrupted.' } }), PDF_CORRUPT],
+    [
+      400,
+      JSON.stringify({ error: { message: 'The PDF could not be parsed; it may be corrupted.' } }),
+      PDF_CORRUPT
+    ],
     [
       400,
       JSON.stringify({
@@ -256,21 +299,35 @@ test('pdfError: explicit code, then parameter, then status, then message, else g
     [
       400,
       JSON.stringify({
-        error: { message: 'We could not parse the JSON body of your request.', type: 'invalid_request_error' }
+        error: {
+          message: 'We could not parse the JSON body of your request.',
+          type: 'invalid_request_error'
+        }
       }),
       PDF_FAILED
     ],
-    [400, JSON.stringify({ error: { message: 'Malformed request', code: 'invalid_request' } }), PDF_FAILED],
+    [
+      400,
+      JSON.stringify({ error: { message: 'Malformed request', code: 'invalid_request' } }),
+      PDF_FAILED
+    ],
     [415, '', PDF_UNSUPPORTED],
     [
       400,
       JSON.stringify({
-        error: { message: 'Unrecognized request argument supplied: reasoning_effort', param: 'reasoning_effort' }
+        error: {
+          message: 'Unrecognized request argument supplied: reasoning_effort',
+          param: 'reasoning_effort'
+        }
       }),
       null
     ],
     [400, JSON.stringify({ error: { message: 'Something went wrong' } }), PDF_FAILED],
-    [null, JSON.stringify({ error: { message: 'PDF input is not supported for this model' } }), PDF_UNSUPPORTED]
+    [
+      null,
+      JSON.stringify({ error: { message: 'PDF input is not supported for this model' } }),
+      PDF_UNSUPPORTED
+    ]
   ]
   for (const [status, body, expected] of cases) assert.equal(pdfError(status, body), expected, body)
   assert.equal(
@@ -304,7 +361,10 @@ test('streamChat sends the file part and maps provider PDF errors', async () => 
         res.end(
           mode === 'param'
             ? JSON.stringify({
-                error: { message: 'Unrecognized request argument supplied: reasoning_effort', param: 'reasoning_effort' }
+                error: {
+                  message: 'Unrecognized request argument supplied: reasoning_effort',
+                  param: 'reasoning_effort'
+                }
               })
             : unsupported
         )
@@ -343,7 +403,10 @@ test('streamChat sends the file part and maps provider PDF errors', async () => 
     streamChat(endpoint, '', 'm', messages, new AbortController().signal, {}, () => {})
   try {
     await run(withPdf)
-    const sent = (posts.at(-1)!.messages as WireMessage[])[0].content as Exclude<WireMessage['content'], string>
+    const sent = (posts.at(-1)!.messages as WireMessage[])[0].content as Exclude<
+      WireMessage['content'],
+      string
+    >
     assert.deepEqual(sent[1], { type: 'file', file: { filename: 'a.pdf', file_data: sigData } })
 
     mode = 'unsupported'
@@ -376,9 +439,12 @@ test('streamChat sends the file part and maps provider PDF errors', async () => 
 })
 
 test('readAttachment takes the PDF path for .pdf names and application/pdf MIME', async () => {
-  assert.deepEqual(await readAttachment(new File([sig], 'paper.pdf', { type: 'application/pdf' })), {
-    pdf: { name: 'paper.pdf', data: sigData }
-  })
+  assert.deepEqual(
+    await readAttachment(new File([sig], 'paper.pdf', { type: 'application/pdf' })),
+    {
+      pdf: { name: 'paper.pdf', data: sigData }
+    }
+  )
   assert.deepEqual(await readAttachment(new File([sig], 'Paper.PDF', { type: '' })), {
     pdf: { name: 'Paper.PDF', data: sigData }
   })
@@ -391,7 +457,9 @@ test('readAttachment takes the PDF path for .pdf names and application/pdf MIME'
   ])
     await assert.rejects(readAttachment(new File([body], name, { type })), /PDF 파일 형식/)
   await assert.rejects(
-    readAttachment(new File([new Uint8Array(MAX_PDF_BYTES + 1)], 'big.pdf', { type: 'application/pdf' })),
+    readAttachment(
+      new File([new Uint8Array(MAX_PDF_BYTES + 1)], 'big.pdf', { type: 'application/pdf' })
+    ),
     /15MB/
   )
 })
@@ -401,10 +469,16 @@ test('validPdf enforces prefix, signature, base64, name and size', () => {
   assert.equal(validPdf({ name: 'a.txt', data: sigData }), false)
   assert.equal(validPdf({ name: 'x'.repeat(252) + '.pdf', data: sigData }), false)
   assert.equal(
-    validPdf({ name: 'a.pdf', data: sigData.replace('application/pdf', 'application/octet-stream') }),
+    validPdf({
+      name: 'a.pdf',
+      data: sigData.replace('application/pdf', 'application/octet-stream')
+    }),
     false
   )
-  assert.equal(validPdf({ name: 'a.pdf', data: PDF_PREFIX + Buffer.from('hello').toString('base64') }), false)
+  assert.equal(
+    validPdf({ name: 'a.pdf', data: PDF_PREFIX + Buffer.from('hello').toString('base64') }),
+    false
+  )
   assert.equal(validPdf({ name: 'a.pdf', data: sigData + '!' }), false)
   assert.equal(
     validPdf({
@@ -427,8 +501,14 @@ test('planPdf: current wins, else newest earlier PDF of any status, omitted over
   assert.deepEqual(planPdf(true, [A, B], 0), { kind: 'new' })
   assert.deepEqual(planPdf(false, [A, B, none], 0), { kind: 'carry', ref: B.pdf })
   assert.deepEqual(planPdf(false, [none], 0), { kind: 'none' })
-  assert.deepEqual(planPdf(false, [B], MAX_BINARY_CHARS - 20_971_548), { kind: 'carry', ref: B.pdf })
-  assert.deepEqual(planPdf(false, [B], MAX_BINARY_CHARS - 20_971_548 + 1), { kind: 'omit', ref: B.pdf })
+  assert.deepEqual(planPdf(false, [B], MAX_BINARY_CHARS - 20_971_548), {
+    kind: 'carry',
+    ref: B.pdf
+  })
+  assert.deepEqual(planPdf(false, [B], MAX_BINARY_CHARS - 20_971_548 + 1), {
+    kind: 'omit',
+    ref: B.pdf
+  })
   assert.deepEqual(planPdf(false, [B], 0, false), { kind: 'off', ref: B.pdf })
   assert.deepEqual(planPdf(false, [B, off, none], 0), { kind: 'off', ref: B.pdf }) // stays off
   assert.deepEqual(planPdf(false, [B, off, on], 0), { kind: 'carry', ref: B.pdf })
@@ -441,6 +521,12 @@ test('planPdf: current wins, else newest earlier PDF of any status, omitted over
 test('composer file equality and emptiness include the PDF', () => {
   const pdf = { name: 'a.pdf', data: sigData }
   assert.equal(noFiles({ image: '', pdf, documents: [] }), false)
-  assert.equal(sameFiles({ image: '', pdf, documents: [] }, { image: '', pdf: null, documents: [] }), false)
-  assert.equal(sameFiles({ image: '', pdf, documents: [] }, { image: '', pdf: { ...pdf }, documents: [] }), true)
+  assert.equal(
+    sameFiles({ image: '', pdf, documents: [] }, { image: '', pdf: null, documents: [] }),
+    false
+  )
+  assert.equal(
+    sameFiles({ image: '', pdf, documents: [] }, { image: '', pdf: { ...pdf }, documents: [] }),
+    true
+  )
 })

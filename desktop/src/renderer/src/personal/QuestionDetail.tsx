@@ -7,6 +7,7 @@ import TurnNav from './TurnNav'
 import ReferenceChips from './ReferenceChips'
 import { Icon } from './ToolbarIcons'
 import ProfileAvatar from './ProfileAvatar'
+import PdfNotice from './PdfNotice'
 import { useApi } from './api'
 import { loadAttachment } from './attachment-cache'
 import { dateLabel } from './common'
@@ -501,6 +502,15 @@ function TurnView({
           <pre>{d.text}</pre>
         </details>
       ))}
+      {t.pdf && (
+        <div className="document-chips">
+          <span>
+            <Icon name="file" size={14} />
+            {t.pdf.name}
+          </span>
+        </div>
+      )}
+      {t.pdfCarry && <PdfNotice carry={t.pdfCarry} />}
       <div className="detail-answer">
         {t.answer && (
           <div className="answer-head">

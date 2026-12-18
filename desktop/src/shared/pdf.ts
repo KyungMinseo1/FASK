@@ -59,7 +59,8 @@ export function planPdf(
   if (i < 0) return { kind: 'none' }
   const ref = earlier[i].pdf as PdfRef
   let decider: boolean | undefined
-  for (let j = earlier.length - 1; j > i && decider === undefined; j--) decider = earlier[j].carryPdf
+  for (let j = earlier.length - 1; j > i && decider === undefined; j--)
+    decider = earlier[j].carryPdf
   if (!(carry ?? decider ?? true)) return { kind: 'off', ref }
   if (pdfDataChars(ref.size) + imageChars > MAX_BINARY_CHARS) return { kind: 'omit', ref }
   return { kind: 'carry', ref }

@@ -198,6 +198,8 @@ export function createHubClient<P extends HubIdentity>(
   // Fixed at creation: a cache clear (unpair/re-pair) makes this client's saves no-ops.
   const cacheEpoch = deps.cache?.epoch()
   let memorySnapshot: { snapshot: Snapshot; savedAt: string } | undefined
+  // Whether the PC's last snapshot said its ask accepts a PDF; older PCs would drop it.
+  let pdfInput = false
   const streamSubs = new Set<(e: StreamEvent) => void>()
   const changedSubs = new Set<() => void>()
   const closedError = (): HubError => new HubError(t('연결이 해제되었습니다.'), 'CLOSED')
@@ -219,8 +221,13 @@ export function createHubClient<P extends HubIdentity>(
           'POST',
           `/rpc/${name}`,
           body,
-          // Base64 archives of up to 25 MiB may come through the relay.
-          name === 'ask' ? 60000 : name === 'export-archive' ? 120000 : 15000
+          // Base64 archives of up to 25 MiB may come through the relay; an ask gets 1 s per 100,000
+          // body characters on top (≥0.8 Mbps uplink), so a 15 MB PDF has time to upload.
+          name === 'ask'
+            ? 60000 + Math.floor(body.length / 100_000) * 1000
+            : name === 'export-archive'
+              ? 120000
+              : 15000
         )
       } catch (e) {
         if (closed) throw closedError()
@@ -427,6 +434,7 @@ export function createHubClient<P extends HubIdentity>(
         const cached = deps.cache ? await deps.cache.load(p.fingerprint) : memorySnapshot
         if (closed) throw closedError()
         if (!cached) throw e
+        pdfInput = cached.snapshot.pdfInput === true
         // A live event stream proves the path works; a transient RPC failure is not "offline".
         if (e.code === 'NETWORK' && handle !== null) return cached.snapshot
         deps.onStatus({
@@ -435,6 +443,7 @@ export function createHubClient<P extends HubIdentity>(
         })
         return cached.snapshot
       }
+      pdfInput = s?.pdfInput === true
       try {
         if (deps.cache)
           await deps.cache.save(localOnly(s), { epoch: cacheEpoch!, fingerprint: p.fingerprint })
@@ -464,7 +473,11 @@ export function createHubClient<P extends HubIdentity>(
     tidyManagerRequest: async (workspaceId) => void (await rpc('tidy-manager-request', [workspaceId])),
     tidyApply: (workspaceId, proposalId, accepted, dismissed) =>
       rpc('tidy-apply', [workspaceId, proposalId, accepted, dismissed]) as Promise<TidyResult>,
-    ask: (input) => rpc('ask', [input]) as Promise<AskResult>,
+    ask: async (input) => {
+      // An older PC would drop the PDF and answer without it.
+      if (input.pdf && !pdfInput) throw new Error(t('PDF를 보내려면 연결된 PC의 FASK를 최신 버전으로 업데이트해 주세요.'))
+      return (await rpc('ask', [input])) as AskResult
+    },
     cancel: async (id) => void (await rpc('cancel', [id])),
     turnState: (questionId, turnId) =>
       rpc('turn-state', [questionId, turnId]) as Promise<TurnState>,
