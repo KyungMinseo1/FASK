@@ -1359,6 +1359,36 @@ app.whenReady().then(async () => {
       const t = await turnWhere(raw)
       return !!t && t.status === 'completed' && check(t)
     }
+    // The 파일 첨부 picker: a native dialog takes focus from the overlay, which main reports as an
+    // outside click. The chooser is intercepted over CDP, the blur's outside click is sent the same
+    // way main sends it, and then the file is chosen.
+    const picked = join(mkdtempSync(join(tmpdir(), 'fask-ui-pick-')), 'picked.pdf')
+    writeFileSync(picked, samplePdf())
+    const cdp = overlay.webContents.debugger
+    cdp.attach('1.3')
+    await cdp.sendCommand('Page.enable')
+    await cdp.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true })
+    const chooser = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Timeout: the file chooser did not open')), 5000)
+      cdp.on('message', (_e, method, params) => {
+        if (method !== 'Page.fileChooserOpened') return
+        clearTimeout(timer)
+        resolve(params.backendNodeId)
+      })
+    })
+    // A file input opens its chooser only with a user gesture.
+    await overlay.webContents.executeJavaScript(
+      `[...document.querySelectorAll('${main} .composer-actions button')].find(b=>b.textContent.includes('파일 첨부')).click()`,
+      true
+    )
+    const node = await chooser
+    overlay.webContents.send('personal:outside-click')
+    await pause(300)
+    await cdp.sendCommand('DOM.setFileInputFiles', { files: [picked], backendNodeId: node }).catch(() => {})
+    await wait(() => chipsHave('picked.pdf'), 'a PDF chosen in the file dialog shows as a chip')
+    await cdp.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false })
+    cdp.detach()
+    pass('choosing a file keeps the overlay question panel open')
     await pastePdf('paper.pdf')
     await wait(() => chipsHave('paper.pdf'), 'a pasted PDF shows as a chip')
     await sendText('PDF 요약')

@@ -343,8 +343,28 @@ export default function Overlay(): React.JSX.Element {
     }
     window.addEventListener('keydown', key)
     window.addEventListener('resize', resize)
+    // A file input's native chooser takes focus from the overlay window, which main reports as an
+    // outside click; closing the panel then would unmount the input and lose the chosen files.
+    let choosingFile = false
+    const isFileInput = (target: EventTarget | null): boolean =>
+      target instanceof HTMLInputElement && target.type === 'file'
+    const chooserOpened = (e: Event): void => {
+      if (isFileInput(e.target)) choosingFile = true
+    }
+    const chooserClosed = (e: Event): void => {
+      if (isFileInput(e.target)) choosingFile = false
+    }
+    // Back from the chooser without change or cancel (re-picking the same file): never stay stuck.
+    const refocused = (): void => {
+      choosingFile = false
+    }
+    document.addEventListener('click', chooserOpened, true)
+    document.addEventListener('change', chooserClosed, true)
+    document.addEventListener('cancel', chooserClosed, true)
+    window.addEventListener('focus', refocused)
     const off = window.fask.onEscape(reset)
     const offOutside = window.fask.onOutsideClick(() => {
+      if (choosingFile) return
       reset()
       if (captureSettingsOpenRef.current) return
       closePanel()
@@ -358,6 +378,10 @@ export default function Overlay(): React.JSX.Element {
     return () => {
       window.removeEventListener('keydown', key)
       window.removeEventListener('resize', resize)
+      document.removeEventListener('click', chooserOpened, true)
+      document.removeEventListener('change', chooserClosed, true)
+      document.removeEventListener('cancel', chooserClosed, true)
+      window.removeEventListener('focus', refocused)
       off()
       offToggle()
       offOutside()
