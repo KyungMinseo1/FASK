@@ -4,7 +4,9 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
-## 🚀 FASK v{{version}} "Paper Trail" is here!
+## [1.3.6] - 2026-12-20
+
+## 🚀 FASK v1.3.6 "Paper Trail" is here!
 
 Bring your documents into the conversation: attach a PDF to a question and FASK sends the whole file to the model, so answers can draw on its text, tables and figures. Follow-up questions keep the PDF in context until you say otherwise.
 
