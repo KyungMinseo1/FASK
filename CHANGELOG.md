@@ -4,6 +4,25 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-20
+
+## 🚀 FASK v1.3.6 "Paper Trail" is here!
+
+Bring your documents into the conversation: attach a PDF to a question and FASK sends the whole file to the model, so answers can draw on its text, tables and figures. Follow-up questions keep the PDF in context until you say otherwise.
+
+### ✨ Added
+- **PDF attachments**: attach one PDF (up to 15MB) per question from the question box, next to images and TXT, Markdown or code files. The PDF is sent to the model as a native file, and the question shows which PDF it used.
+- **PDFs carry into follow-ups**: later questions in the same conversation send the earlier PDF again, and a notice shows **Sending earlier PDF** or **Not sending earlier PDF**. Press **Stop re-sending** to leave it out, or **Send again** to bring it back. Visualizations follow the same choice.
+- **Clear PDF errors**: when the selected model or API does not accept PDFs, the file is over the size or context limit, or the PDF is damaged or password-protected, FASK says exactly what went wrong and what to try. If a stored PDF is missing, damaged or too large to send with a screen capture, the answer uses the earlier conversation and tells you why.
+- **PDFs on your phone**: the mobile companion app shows PDF notices on the question screen and can send questions with PDFs through the linked PC.
+
+### 🔧 Changed
+- **Deep model for PDFs**: questions with a PDF are answered by the deep model.
+- **Backups include PDFs**: backups now hold your PDFs alongside questions, concepts and images, and every PDF is checked before it is written.
+
+> [!WARNING]
+> Backups that contain PDFs can only be restored by this version of FASK or later. To send PDFs from your phone, update FASK on the linked PC first.
+
 ## [1.3.5] - 2026-12-16
 
 ## 🚀 FASK v1.3.5 "Hands On" is here!
