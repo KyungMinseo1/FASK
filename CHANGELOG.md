@@ -4,6 +4,8 @@ All notable changes to FASK. Add new entries under `## [Unreleased]`; `npm run v
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-21
+
 ### 🐛 Fixed
 
 - **File attachments in the desktop overlay**: The question panel now stays open while you choose a file, so PDFs and images you select are attached to your draft.
